@@ -1,0 +1,6 @@
+/target/
+/Vitro.app/
+*.DS_Store
+*.swp
+*.log
+.superpowers/

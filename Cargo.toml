@@ -1,0 +1,168 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/vitro-core",
+    "crates/vitro-macos",
+    "crates/vitro-preview",
+    "crates/vitro-ui",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace.dependencies]
+vitro-core = { path = "crates/vitro-core" }
+vitro-macos = { path = "crates/vitro-macos" }
+vitro-preview = { path = "crates/vitro-preview" }
+
+anyhow = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+parking_lot = "0.12"
+chrono = { version = "0.4", features = ["serde"] }
+lru = "0.19"
+xattr = "1.7"
+plist = "1.7"
+notify = "9.0"
+memmap2 = "0.9"
+trash = "5.4"
+rusqlite = { version = "0.44", features = ["bundled"] }
+zip = { version = "8.6", default-features = false, features = ["deflate"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff"] }
+hayro = { version = "0.10", default-features = true }
+docx-rs = "0.4"
+wgpu = { version = "31.0", default-features = false, features = ["metal", "wgsl", "std"] }
+bytemuck = { version = "1.21", features = ["derive"] }
+glam = "0.34"
+gltf = { version = "1.4", default-features = false, features = ["import", "utils", "names"] }
+tobj = "4.0"
+stl_io = "0.11"
+symphonia = { version = "0.6", default-features = false, features = ["mp3", "aac", "flac", "pcm", "vorbis", "wav", "isomp4", "ogg", "mkv", "alac"] }
+syntect = { version = "5.3", default-features = false, features = ["default-fancy"] }
+pulldown-cmark = { version = "0.13", default-features = false, features = ["simd"] }
+gpui = "0.3.0"
+gpui_platform = { version = "0.3.0", features = ["runtime_shaders"] }
+raw-window-handle = "0.6"
+smol = "2.0"
+libc = "0.2"
+tempfile = "3"
+
+objc2 = "0.6"
+block2 = "0.6"
+dispatch2 = "0.3"
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "NSArray",
+    "NSData",
+    "NSDictionary",
+    "NSEnumerator",
+    "NSError",
+    "NSFileManager",
+    "NSGeometry",
+    "NSNotification",
+    "NSObject",
+    "NSProcessInfo",
+    "NSString",
+    "NSURL",
+    "NSValue",
+] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "NSAccessibility",
+    "NSAppearance",
+    "NSApplication",
+    "NSBitmapImageRep",
+    "NSColor",
+    "NSDragging",
+    "NSDraggingItem",
+    "NSDraggingSession",
+    "NSGlassEffectView",
+    "NSGraphics",
+    "NSImage",
+    "NSImageRep",
+    "NSMenu",
+    "NSMenuItem",
+    "NSPasteboard",
+    "NSPasteboardItem",
+    "NSResponder",
+    "NSSharingService",
+    "NSView",
+    "NSVisualEffectView",
+    "NSWindow",
+    "NSWorkspace",
+    "block2",
+    "objc2-core-foundation",
+    "objc2-core-graphics",
+    "objc2-quartz-core",
+] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "CFBase",
+    "CFDictionary",
+    "CFString",
+    "CFURL",
+] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "CGBitmapContext",
+    "CGColorSpace",
+    "CGContext",
+    "CGDataProvider",
+    "CGImage",
+] }
+objc2-quartz-core = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "CALayer",
+] }
+objc2-quick-look-thumbnailing = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "QLThumbnailGenerator",
+    "QLThumbnailGenerationRequest",
+    "QLThumbnailRepresentation",
+    "block2",
+    "objc2-app-kit",
+    "objc2-core-foundation",
+    "objc2-core-graphics",
+] }
+objc2-quick-look-ui = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "QLPreviewItem",
+    "QLPreviewPanel",
+    "objc2-app-kit",
+] }
+objc2-av-foundation = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "AVAsset",
+    "AVAssetImageGenerator",
+    "AVAssetTrack",
+    "AVPlayer",
+    "AVPlayerItem",
+    "AVMetadataItem",
+    "objc2-core-foundation",
+    "objc2-core-media",
+    "objc2-core-graphics",
+] }
+objc2-core-media = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "CMTime",
+] }
+objc2-disk-arbitration = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "DADisk",
+    "DASession",
+    "dispatch2",
+] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"

@@ -1,0 +1,30 @@
+[package]
+name = "vitro-preview"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+vitro-core.workspace = true
+anyhow.workspace = true
+parking_lot.workspace = true
+memmap2.workspace = true
+image.workspace = true
+hayro.workspace = true
+docx-rs.workspace = true
+zip.workspace = true
+wgpu.workspace = true
+bytemuck.workspace = true
+glam.workspace = true
+gltf.workspace = true
+tobj.workspace = true
+stl_io.workspace = true
+symphonia.workspace = true
+syntect.workspace = true
+pulldown-cmark.workspace = true
+smol.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
