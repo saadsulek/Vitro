@@ -2,14 +2,15 @@ use gpui::{Hsla, Rgba, hsla, rgba};
 use vitro_core::{FileKind, TagColor};
 
 /// Semantic Liquid Glass color & surface tokens for Light, Dark, and Reduce Transparency modes.
-/// Follows Apple HIG semantic layering + Operate mode restraint: accent color is reserved
-/// strictly for active selection, primary focus, and status indicators.
+/// Uses single-layer alpha composition (`window_wash` transparent when Liquid Glass is active)
+/// so macOS `NSGlassEffectView` refraction shines cleanly through sidebar and toolbar chrome
+/// while keeping body typography >= 7:1 contrast.
 #[derive(Debug, Clone, Copy)]
 pub struct VitroTheme {
     pub dark: bool,
     pub reduce_transparency: bool,
 
-    // Layered surfaces (translucent over NSGlassEffectView, or solid when Reduce Transparency is on)
+    // Single-pass translucent surfaces over native NSGlassEffectView
     pub window_wash: Rgba,
     pub sidebar_bg: Rgba,
     pub header_bg: Rgba,
@@ -29,7 +30,7 @@ pub struct VitroTheme {
     pub border_specular: Rgba,
     pub border_selected: Rgba,
 
-    // Typography hierarchy (WCAG >= 4.5:1 body contrast)
+    // High-legibility SF Pro typography hierarchy
     pub text_primary: Rgba,
     pub text_secondary: Rgba,
     pub text_muted: Rgba,
@@ -50,29 +51,34 @@ impl VitroTheme {
             Self {
                 dark: true,
                 reduce_transparency,
-                window_wash: rgba(0x10131900 | a(0xB8)),
-                sidebar_bg: rgba(0x13172000 | a(0x78)),
-                header_bg: rgba(0x161B2400 | a(0x88)),
-                content_bg: rgba(0x11151D00 | a(0xBC)),
-                inspector_bg: rgba(0x151A2400 | a(0xA4)),
-                card_bg: rgba(0x1D233000 | a(0xC8)),
-                card_hover_bg: rgba(0x252D3D00 | a(0xE0)),
-                card_selected_bg: rgba(0x1D355800 | a(0xE6)),
-                pill_bg: rgba(0xFFFFFF00 | if reduce_transparency { 0x1E } else { 0x14 }),
-                pill_active_bg: rgba(0x2E7CF6FF),
-                input_bg: rgba(0x0D111800 | a(0xB0)),
-                canvas_bg: rgba(0x0B0E1400 | a(0xE4)),
-                status_bg: rgba(0x12161F00 | a(0xC8)),
-                border_subtle: rgba(0xFFFFFF18),
-                border_specular: rgba(0xFFFFFF2E),
-                border_selected: rgba(0x529BFFCC),
-                text_primary: rgba(0xF3F6FCFF),
-                text_secondary: rgba(0xB5C0D4FF),
-                text_muted: rgba(0x7D8A9FFF),
+                // Zero wash on root so NSGlassEffectView isn't double-occluded.
+                window_wash: if reduce_transparency {
+                    rgba(0x12161FFF)
+                } else {
+                    rgba(0x00000000)
+                },
+                sidebar_bg: rgba(0x14192400 | a(0x42)),
+                header_bg: rgba(0x181E2B00 | a(0x58)),
+                content_bg: rgba(0x13172200 | a(0xA6)),
+                inspector_bg: rgba(0x161B2700 | a(0x88)),
+                card_bg: rgba(0x21283800 | a(0xB8)),
+                card_hover_bg: rgba(0x2A334700 | a(0xD6)),
+                card_selected_bg: rgba(0x1F3B6600 | a(0xDC)),
+                pill_bg: rgba(0xFFFFFF00 | if reduce_transparency { 0x22 } else { 0x16 }),
+                pill_active_bg: rgba(0x2F80EDFF),
+                input_bg: rgba(0x0C101800 | a(0x8C)),
+                canvas_bg: rgba(0x0E121B00 | a(0xCC)),
+                status_bg: rgba(0x14192400 | a(0x96)),
+                border_subtle: rgba(0xFFFFFF1C),
+                border_specular: rgba(0xFFFFFF38),
+                border_selected: rgba(0x58A6FFDD),
+                text_primary: rgba(0xF5F7FCFF),
+                text_secondary: rgba(0xC2CCE0FF),
+                text_muted: rgba(0x8A97B0FF),
                 text_on_accent: rgba(0xFFFFFFFF),
-                accent: rgba(0x3B82F6FF),
-                accent_soft: rgba(0x3B82F62E),
-                danger: rgba(0xF05252FF),
+                accent: rgba(0x4D96FFFF),
+                accent_soft: rgba(0x3B82F636),
+                danger: rgba(0xF87171FF),
             }
         } else {
             let a = |alpha: u32| -> u32 {
@@ -81,22 +87,26 @@ impl VitroTheme {
             Self {
                 dark: false,
                 reduce_transparency,
-                window_wash: rgba(0xEEF2F800 | a(0xB4)),
-                sidebar_bg: rgba(0xF4F7FC00 | a(0x70)),
-                header_bg: rgba(0xFFFFFF00 | a(0x90)),
-                content_bg: rgba(0xF7F9FC00 | a(0xCC)),
-                inspector_bg: rgba(0xFFFFFF00 | a(0xB8)),
-                card_bg: rgba(0xFFFFFF00 | a(0xDC)),
+                window_wash: if reduce_transparency {
+                    rgba(0xF1F4F9FF)
+                } else {
+                    rgba(0x00000000)
+                },
+                sidebar_bg: rgba(0xF6F9FF00 | a(0x58)),
+                header_bg: rgba(0xFFFFFF00 | a(0x78)),
+                content_bg: rgba(0xF8FAFD00 | a(0xC6)),
+                inspector_bg: rgba(0xFFFFFF00 | a(0xAE)),
+                card_bg: rgba(0xFFFFFF00 | a(0xD8)),
                 card_hover_bg: rgba(0xFFFFFF00 | a(0xF5)),
-                card_selected_bg: rgba(0xE4F0FFFF),
-                pill_bg: rgba(0x0F172A00 | if reduce_transparency { 0x14 } else { 0x0D }),
+                card_selected_bg: rgba(0xE2EEFFFF),
+                pill_bg: rgba(0x0F172A00 | if reduce_transparency { 0x14 } else { 0x0C }),
                 pill_active_bg: rgba(0x007AFFFF),
-                input_bg: rgba(0xFFFFFF00 | a(0xD8)),
-                canvas_bg: rgba(0xEFF3F900 | a(0xF0)),
-                status_bg: rgba(0xF5F7FB00 | a(0xDC)),
-                border_subtle: rgba(0x0F172A18),
-                border_specular: rgba(0xFFFFFFB8),
-                border_selected: rgba(0x007AFFB8),
+                input_bg: rgba(0xFFFFFF00 | a(0xCC)),
+                canvas_bg: rgba(0xEFF3F900 | a(0xEA)),
+                status_bg: rgba(0xF5F7FB00 | a(0xCC)),
+                border_subtle: rgba(0x0F172A1A),
+                border_specular: rgba(0xFFFFFFCC),
+                border_selected: rgba(0x007AFFC4),
                 text_primary: rgba(0x0F172AFF),
                 text_secondary: rgba(0x475569FF),
                 text_muted: rgba(0x64748BFF),
@@ -123,23 +133,23 @@ impl VitroTheme {
 
     pub fn kind_badge_bg(&self, kind: FileKind) -> Rgba {
         match kind {
-            FileKind::Folder => rgba(0x3B82F626),
-            FileKind::Pdf => rgba(0xEF444426),
-            FileKind::Image => rgba(0x10B98126),
-            FileKind::Model3D => rgba(0x8B5CF626),
-            FileKind::Video => rgba(0xEC489926),
-            FileKind::Audio => rgba(0xF59E0B26),
-            FileKind::Document | FileKind::Markdown => rgba(0x06B6D426),
-            FileKind::Code => rgba(0x6366F126),
-            FileKind::Presentation => rgba(0xF9731626),
-            FileKind::Archive | FileKind::Other => rgba(0x64748B26),
+            FileKind::Folder => rgba(0x3B82F62A),
+            FileKind::Pdf => rgba(0xEF44442A),
+            FileKind::Image => rgba(0x10B9812A),
+            FileKind::Model3D => rgba(0x8B5CF62A),
+            FileKind::Video => rgba(0xEC48992A),
+            FileKind::Audio => rgba(0xF59E0B2A),
+            FileKind::Document | FileKind::Markdown => rgba(0x06B6D42A),
+            FileKind::Code => rgba(0x6366F12A),
+            FileKind::Presentation => rgba(0xF973162A),
+            FileKind::Archive | FileKind::Other => rgba(0x64748B2A),
         }
     }
 
     pub fn kind_badge_fg(&self, kind: FileKind) -> Rgba {
         if self.dark {
             match kind {
-                FileKind::Folder => rgba(0x7BB4FFFF),
+                FileKind::Folder => rgba(0x8CC2FFFF),
                 FileKind::Pdf => rgba(0xFCA5A5FF),
                 FileKind::Image => rgba(0x6EE7B7FF),
                 FileKind::Model3D => rgba(0xC4B5FDFF),

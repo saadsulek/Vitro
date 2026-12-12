@@ -30,6 +30,7 @@ pub fn render_status_bar(app: &VitroApp, _cx: &mut Context<VitroApp>) -> impl In
     div()
         .flex()
         .flex_row()
+        .flex_shrink_0()
         .items_center()
         .justify_between()
         .h(px(28.0))
@@ -38,25 +39,37 @@ pub fn render_status_bar(app: &VitroApp, _cx: &mut Context<VitroApp>) -> impl In
         .border_t_1()
         .border_color(t.border_subtle)
         .text_xs()
+        .whitespace_nowrap()
+        .overflow_hidden()
         .child(
             div()
                 .flex()
                 .flex_row()
                 .items_center()
+                .flex_1()
+                .min_w_0()
+                .overflow_hidden()
                 .gap(px(10.0))
                 .text_color(t.text_secondary)
-                .child(format!(
-                    "{sel_summary} • {free_summary} • {}",
-                    app.icloud_status
-                ))
+                .child(
+                    div()
+                        .whitespace_nowrap()
+                        .truncate()
+                        .child(format!(
+                            "{sel_summary} • {free_summary} • {}",
+                            app.icloud_status
+                        )),
+                )
                 .when_some(app.toast_message.clone(), |el, msg| {
                     el.child(
                         div()
+                            .flex_shrink_0()
                             .px(px(7.0))
                             .py(px(1.0))
                             .rounded(px(999.0))
                             .bg(t.accent_soft)
                             .font_weight(FontWeight::MEDIUM)
+                            .whitespace_nowrap()
                             .text_color(t.accent)
                             .child(msg),
                     )
@@ -66,8 +79,10 @@ pub fn render_status_bar(app: &VitroApp, _cx: &mut Context<VitroApp>) -> impl In
             div()
                 .flex()
                 .flex_row()
+                .flex_shrink_0()
                 .items_center()
                 .gap(px(10.0))
+                .whitespace_nowrap()
                 .text_color(t.text_muted)
                 .child(app.glass_mode.label())
                 .child(format!("RAM {rss_mb:.1} MB • Cache {cache_mb:.1}/64 MB")),

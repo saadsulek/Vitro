@@ -56,21 +56,23 @@ pub fn render_browser_pane(app: &mut VitroApp, cx: &mut Context<VitroApp>) -> im
         .flex()
         .flex_col()
         .flex_1()
+        .min_w_0()
         .h_full()
         .bg(t.content_bg)
         .overflow_hidden()
         .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
             this.accept_external_drop(paths.paths(), cx);
         }))
-        // Path breadcrumb + sort + filter toggle header
+        // Path breadcrumb + sort + filter toggle header (fixed single-line height, never wraps)
         .child(
             div()
                 .flex()
                 .flex_row()
+                .flex_shrink_0()
                 .items_center()
                 .justify_between()
+                .h(px(40.0))
                 .px(px(14.0))
-                .py(px(9.0))
                 .border_b_1()
                 .border_color(t.border_subtle)
                 .gap(px(8.0))
@@ -79,11 +81,14 @@ pub fn render_browser_pane(app: &mut VitroApp, cx: &mut Context<VitroApp>) -> im
                         .flex()
                         .flex_row()
                         .items_center()
+                        .flex_1()
+                        .min_w_0()
                         .gap(px(8.0))
                         .overflow_hidden()
                         .child(
                             div()
                                 .id("btn-up-dir")
+                                .flex_shrink_0()
                                 .px(px(7.0))
                                 .py(px(3.0))
                                 .rounded(px(6.0))
@@ -98,15 +103,20 @@ pub fn render_browser_pane(app: &mut VitroApp, cx: &mut Context<VitroApp>) -> im
                         )
                         .child(
                             div()
+                                .flex_1()
+                                .min_w_0()
                                 .text_xs()
+                                .whitespace_nowrap()
+                                .truncate()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(t.text_primary)
-                                .overflow_hidden()
                                 .child(dir_display),
                         )
                         .child(
                             div()
+                                .flex_shrink_0()
                                 .text_xs()
+                                .whitespace_nowrap()
                                 .text_color(t.text_muted)
                                 .child(format!("({total_entries})")),
                         ),
@@ -115,6 +125,7 @@ pub fn render_browser_pane(app: &mut VitroApp, cx: &mut Context<VitroApp>) -> im
                     div()
                         .flex()
                         .flex_row()
+                        .flex_shrink_0()
                         .items_center()
                         .gap(px(6.0))
                         .child(
@@ -125,6 +136,7 @@ pub fn render_browser_pane(app: &mut VitroApp, cx: &mut Context<VitroApp>) -> im
                                 .rounded(px(6.0))
                                 .bg(t.pill_bg)
                                 .text_xs()
+                                .whitespace_nowrap()
                                 .text_color(t.text_secondary)
                                 .cursor_pointer()
                                 .on_click(cx.listener(|this, _, _, cx| {
@@ -140,6 +152,7 @@ pub fn render_browser_pane(app: &mut VitroApp, cx: &mut Context<VitroApp>) -> im
                                 .rounded(px(6.0))
                                 .bg(t.pill_bg)
                                 .text_xs()
+                                .whitespace_nowrap()
                                 .text_color(t.text_secondary)
                                 .cursor_pointer()
                                 .on_click(cx.listener(|this, _, _, cx| {
@@ -173,6 +186,7 @@ pub fn render_browser_pane(app: &mut VitroApp, cx: &mut Context<VitroApp>) -> im
                                     t.accent_soft
                                 })
                                 .text_xs()
+                                .whitespace_nowrap()
                                 .text_color(t.text_primary)
                                 .cursor_pointer()
                                 .on_click(cx.listener(|this, _, _, cx| {
@@ -183,12 +197,13 @@ pub fn render_browser_pane(app: &mut VitroApp, cx: &mut Context<VitroApp>) -> im
                         ),
                 ),
         )
-        // Collapsible filter chip bar
+        // Collapsible filter chip bar (single crisp row)
         .when(!app.filters_collapsed, |el| {
             el.child(
                 div()
                     .flex()
                     .flex_row()
+                    .flex_shrink_0()
                     .items_center()
                     .flex_wrap()
                     .px(px(14.0))
@@ -201,6 +216,7 @@ pub fn render_browser_pane(app: &mut VitroApp, cx: &mut Context<VitroApp>) -> im
                         let label = chip.label();
                         div()
                             .id(("filter-chip", idx))
+                            .flex_shrink_0()
                             .px(px(10.0))
                             .py(px(4.0))
                             .rounded(px(999.0))
@@ -212,6 +228,7 @@ pub fn render_browser_pane(app: &mut VitroApp, cx: &mut Context<VitroApp>) -> im
                                 t.border_subtle
                             })
                             .text_xs()
+                            .whitespace_nowrap()
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(if active {
                                 t.text_on_accent
@@ -417,41 +434,48 @@ fn render_virtualized_grid(
     let scroll_handle = app.list_scroll.clone();
     let entity = cx.entity().clone();
 
-    div().flex().flex_col().flex_1().h_full().p(px(12.0)).child(
-        uniform_list("vitro-grid-virtual", row_count, move |range, _window, cx| {
-            let entries_arc = Arc::clone(&entries_arc);
-            let mut rows = Vec::with_capacity(range.len());
+    div()
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_h_0()
+        .w_full()
+        .p(px(12.0))
+        .child(
+            uniform_list("vitro-grid-virtual", row_count, move |range, _window, cx| {
+                let entries_arc = Arc::clone(&entries_arc);
+                let mut rows = Vec::with_capacity(range.len());
 
-            entity.update(cx, |app, cx| {
-                for row_idx in range {
-                    let start = row_idx * cols;
-                    let end = (start + cols).min(entries_arc.len());
-                    let mut row_div = div()
-                        .flex()
-                        .flex_row()
-                        .w_full()
-                        .gap(px(10.0))
-                        .pb(px(10.0));
+                entity.update(cx, |app, cx| {
+                    for row_idx in range {
+                        let start = row_idx * cols;
+                        let end = (start + cols).min(entries_arc.len());
+                        let mut row_div = div()
+                            .flex()
+                            .flex_row()
+                            .w_full()
+                            .gap(px(10.0))
+                            .pb(px(10.0));
 
-                    for col_idx in 0..cols {
-                        let idx = start + col_idx;
-                        if idx < end {
-                            let entry = &entries_arc[idx];
-                            row_div = row_div.child(render_grid_card(app, entry, idx, cx));
-                        } else {
-                            // Keep trailing incomplete row aligned cleanly.
-                            row_div = row_div.child(div().flex_1());
+                        for col_idx in 0..cols {
+                            let idx = start + col_idx;
+                            if idx < end {
+                                let entry = &entries_arc[idx];
+                                row_div = row_div.child(render_grid_card(app, entry, idx, cx));
+                            } else {
+                                row_div = row_div.child(div().flex_1().min_w_0());
+                            }
                         }
+                        rows.push(row_div);
                     }
-                    rows.push(row_div);
-                }
-            });
+                });
 
-            rows
-        })
-        .track_scroll(&scroll_handle)
-        .h_full(),
-    )
+                rows
+            })
+            .track_scroll(&scroll_handle)
+            .w_full()
+            .h_full(),
+        )
 }
 
 fn render_grid_card(
@@ -596,10 +620,11 @@ fn render_grid_card(
         .flex()
         .flex_col()
         .flex_1()
-        .h(px(156.0))
-        .p(px(8.0))
-        .gap(px(6.0))
-        .rounded(px(13.0))
+        .min_w_0()
+        .h(px(158.0))
+        .p(px(9.0))
+        .gap(px(7.0))
+        .rounded(px(14.0))
         .bg(card_bg)
         .hover(move |s| s.bg(if selected { card_bg } else { t.card_hover_bg }))
         .border_1()
@@ -651,10 +676,11 @@ fn render_grid_card(
                 .child(
                     div()
                         .text_xs()
+                        .whitespace_nowrap()
+                        .truncate()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(t.text_primary)
-                        .overflow_hidden()
-                        .child(truncate_name(&entry.name, 24)),
+                        .child(truncate_name(&entry.name, 22)),
                 )
                 .child(
                     div()
@@ -719,7 +745,7 @@ fn render_virtualized_list(
                 .child(div().w(px(110.0)).child("Modified")),
         )
         .child(
-            div().flex_1().h_full().px(px(8.0)).py(px(4.0)).child(
+            div().flex_1().min_h_0().w_full().px(px(8.0)).py(px(4.0)).child(
                 uniform_list("vitro-list-virtual", count, move |range, _window, cx| {
                     let entries_arc = Arc::clone(&entries_arc);
                     let mut rows = Vec::with_capacity(range.len());

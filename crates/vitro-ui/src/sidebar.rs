@@ -20,9 +20,11 @@ pub fn render_sidebar(app: &VitroApp, cx: &mut Context<VitroApp>) -> impl IntoEl
     let volumes = app.volumes.clone();
 
     div()
+        .id("sidebar-scroll")
         .flex()
         .flex_col()
-        .w(px(226.0))
+        .flex_shrink_0()
+        .w(px(214.0))
         .h_full()
         .bg(t.sidebar_bg)
         .border_r_1()
@@ -30,7 +32,7 @@ pub fn render_sidebar(app: &VitroApp, cx: &mut Context<VitroApp>) -> impl IntoEl
         .px(px(10.0))
         .py(px(12.0))
         .gap(px(14.0))
-        .overflow_hidden()
+        .overflow_y_scroll()
         // Quick Access
         .child(
             section("Quick Access", t.text_muted).children(quick_items.into_iter().enumerate().map(
@@ -219,6 +221,8 @@ pub fn render_sidebar(app: &VitroApp, cx: &mut Context<VitroApp>) -> impl IntoEl
                                 .child(
                                     div()
                                         .text_xs()
+                                        .whitespace_nowrap()
+                                        .truncate()
                                         .text_color(if selected {
                                             t.text_primary
                                         } else {
@@ -229,7 +233,9 @@ pub fn render_sidebar(app: &VitroApp, cx: &mut Context<VitroApp>) -> impl IntoEl
                         )
                         .child(
                             div()
+                                .flex_shrink_0()
                                 .text_xs()
+                                .whitespace_nowrap()
                                 .text_color(t.text_muted)
                                 .child(free_label),
                         )

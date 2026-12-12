@@ -48,7 +48,7 @@ symphonia = { version = "0.6", default-features = false, features = ["mp3", "aac
 syntect = { version = "5.3", default-features = false, features = ["default-fancy"] }
 pulldown-cmark = { version = "0.13", default-features = false, features = ["simd"] }
 gpui = "0.3.0"
-gpui_platform = { version = "0.3.0", features = ["runtime_shaders"] }
+gpui_platform = { version = "0.3.0", features = ["font-kit", "runtime_shaders"] }
 raw-window-handle = "0.6"
 smol = "2.0"
 libc = "0.2"

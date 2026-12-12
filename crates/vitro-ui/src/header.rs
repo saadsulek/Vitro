@@ -26,6 +26,7 @@ pub fn render_header(app: &VitroApp, cx: &mut Context<VitroApp>) -> impl IntoEle
     div()
         .flex()
         .flex_col()
+        .flex_shrink_0()
         .w_full()
         .bg(t.header_bg)
         .border_b_1()
@@ -37,7 +38,7 @@ pub fn render_header(app: &VitroApp, cx: &mut Context<VitroApp>) -> impl IntoEle
                 .flex_row()
                 .items_center()
                 .justify_between()
-                .h(px(44.0))
+                .h(px(46.0))
                 .pl(px(80.0))
                 .pr(px(14.0))
                 .gap(px(10.0))
@@ -47,6 +48,7 @@ pub fn render_header(app: &VitroApp, cx: &mut Context<VitroApp>) -> impl IntoEle
                         .flex()
                         .flex_row()
                         .items_center()
+                        .flex_shrink_0()
                         .gap(px(6.0))
                         .child(
                             div()
@@ -62,6 +64,7 @@ pub fn render_header(app: &VitroApp, cx: &mut Context<VitroApp>) -> impl IntoEle
                                 .border_1()
                                 .border_color(t.border_subtle)
                                 .text_xs()
+                                .whitespace_nowrap()
                                 .text_color(t.text_primary)
                                 .cursor_pointer()
                                 .on_click(cx.listener(|this, _, _, cx| {
@@ -82,7 +85,7 @@ pub fn render_header(app: &VitroApp, cx: &mut Context<VitroApp>) -> impl IntoEle
                                 .child(
                                     div()
                                         .id("btn-nav-back")
-                                        .px(px(8.0))
+                                        .px(px(9.0))
                                         .py(px(4.0))
                                         .text_xs()
                                         .font_weight(FontWeight::SEMIBOLD)
@@ -97,16 +100,11 @@ pub fn render_header(app: &VitroApp, cx: &mut Context<VitroApp>) -> impl IntoEle
                                         }))
                                         .child("‹"),
                                 )
-                                .child(
-                                    div()
-                                        .w(px(1.0))
-                                        .h(px(14.0))
-                                        .bg(t.border_subtle),
-                                )
+                                .child(div().w(px(1.0)).h(px(14.0)).bg(t.border_subtle))
                                 .child(
                                     div()
                                         .id("btn-nav-fwd")
-                                        .px(px(8.0))
+                                        .px(px(9.0))
                                         .py(px(4.0))
                                         .text_xs()
                                         .font_weight(FontWeight::SEMIBOLD)
@@ -130,6 +128,7 @@ pub fn render_header(app: &VitroApp, cx: &mut Context<VitroApp>) -> impl IntoEle
                         .flex_row()
                         .items_center()
                         .flex_1()
+                        .min_w_0()
                         .gap(px(5.0))
                         .overflow_hidden()
                         .children(tabs_snapshot.into_iter().map(|(idx, title, is_shared)| {
@@ -144,6 +143,7 @@ pub fn render_header(app: &VitroApp, cx: &mut Context<VitroApp>) -> impl IntoEle
                                 .flex()
                                 .flex_row()
                                 .items_center()
+                                .flex_shrink_0()
                                 .gap(px(6.0))
                                 .px(px(11.0))
                                 .py(px(5.0))
@@ -156,6 +156,7 @@ pub fn render_header(app: &VitroApp, cx: &mut Context<VitroApp>) -> impl IntoEle
                                     t.border_subtle
                                 })
                                 .text_xs()
+                                .whitespace_nowrap()
                                 .font_weight(if is_active {
                                     FontWeight::SEMIBOLD
                                 } else {
@@ -190,6 +191,7 @@ pub fn render_header(app: &VitroApp, cx: &mut Context<VitroApp>) -> impl IntoEle
                         .child(
                             div()
                                 .id("btn-new-tab")
+                                .flex_shrink_0()
                                 .px(px(9.0))
                                 .py(px(4.0))
                                 .rounded(px(999.0))
@@ -212,6 +214,7 @@ pub fn render_header(app: &VitroApp, cx: &mut Context<VitroApp>) -> impl IntoEle
                         .flex()
                         .flex_row()
                         .items_center()
+                        .flex_shrink_0()
                         .gap(px(6.0))
                         .child(
                             div()
@@ -237,6 +240,7 @@ pub fn render_header(app: &VitroApp, cx: &mut Context<VitroApp>) -> impl IntoEle
                                             gpui::rgba(0x00000000)
                                         })
                                         .text_xs()
+                                        .whitespace_nowrap()
                                         .font_weight(if active {
                                             FontWeight::SEMIBOLD
                                         } else {
@@ -269,6 +273,7 @@ pub fn render_header(app: &VitroApp, cx: &mut Context<VitroApp>) -> impl IntoEle
                                 .border_1()
                                 .border_color(t.border_subtle)
                                 .text_xs()
+                                .whitespace_nowrap()
                                 .text_color(t.text_secondary)
                                 .cursor_pointer()
                                 .on_click(cx.listener(|this, _, _, cx| {
@@ -285,7 +290,7 @@ pub fn render_header(app: &VitroApp, cx: &mut Context<VitroApp>) -> impl IntoEle
                 .flex_row()
                 .items_center()
                 .justify_between()
-                .h(px(42.0))
+                .h(px(44.0))
                 .px(px(14.0))
                 .gap(px(10.0))
                 .child(
@@ -295,7 +300,8 @@ pub fn render_header(app: &VitroApp, cx: &mut Context<VitroApp>) -> impl IntoEle
                         .flex_row()
                         .items_center()
                         .flex_1()
-                        .h(px(30.0))
+                        .min_w_0()
+                        .h(px(32.0))
                         .px(px(12.0))
                         .gap(px(8.0))
                         .rounded(px(999.0))
@@ -314,6 +320,7 @@ pub fn render_header(app: &VitroApp, cx: &mut Context<VitroApp>) -> impl IntoEle
                         }))
                         .child(
                             div()
+                                .flex_shrink_0()
                                 .text_xs()
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(t.accent)
@@ -322,13 +329,15 @@ pub fn render_header(app: &VitroApp, cx: &mut Context<VitroApp>) -> impl IntoEle
                         .child(
                             div()
                                 .flex_1()
+                                .min_w_0()
                                 .text_xs()
+                                .whitespace_nowrap()
+                                .truncate()
                                 .text_color(if search_placeholder {
                                     t.text_muted
                                 } else {
                                     t.text_primary
                                 })
-                                .overflow_hidden()
                                 .child(if app.search_focused && !search_placeholder {
                                     format!("{search_text}|")
                                 } else {
@@ -339,11 +348,13 @@ pub fn render_header(app: &VitroApp, cx: &mut Context<VitroApp>) -> impl IntoEle
                             el.child(
                                 div()
                                     .id("btn-clear-search")
-                                    .px(px(6.0))
-                                    .py(px(1.0))
+                                    .flex_shrink_0()
+                                    .px(px(7.0))
+                                    .py(px(2.0))
                                     .rounded(px(999.0))
                                     .bg(t.pill_bg)
                                     .text_xs()
+                                    .whitespace_nowrap()
                                     .text_color(t.text_secondary)
                                     .cursor_pointer()
                                     .on_click(cx.listener(|this, _, _, cx| {
@@ -357,7 +368,9 @@ pub fn render_header(app: &VitroApp, cx: &mut Context<VitroApp>) -> impl IntoEle
                         })
                         .child(
                             div()
+                                .flex_shrink_0()
                                 .text_xs()
+                                .whitespace_nowrap()
                                 .text_color(t.text_muted)
                                 .child(format!(
                                     "{} indexed",
@@ -373,17 +386,19 @@ pub fn render_header(app: &VitroApp, cx: &mut Context<VitroApp>) -> impl IntoEle
                         .flex()
                         .flex_row()
                         .items_center()
+                        .flex_shrink_0()
                         .gap(px(8.0))
                         .child(
                             div()
                                 .id("btn-connect-drive")
-                                .px(px(11.0))
+                                .px(px(12.0))
                                 .py(px(5.0))
                                 .rounded(px(999.0))
                                 .bg(t.pill_bg)
                                 .border_1()
                                 .border_color(t.border_subtle)
                                 .text_xs()
+                                .whitespace_nowrap()
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(t.text_primary)
                                 .cursor_pointer()
@@ -400,6 +415,7 @@ pub fn render_header(app: &VitroApp, cx: &mut Context<VitroApp>) -> impl IntoEle
                                 .rounded(px(999.0))
                                 .bg(t.pill_active_bg)
                                 .text_xs()
+                                .whitespace_nowrap()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(t.text_on_accent)
                                 .cursor_pointer()

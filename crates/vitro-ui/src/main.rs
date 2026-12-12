@@ -30,6 +30,7 @@ impl Render for VitroApp {
         div()
             .id("vitro-root")
             .track_focus(&self.focus_handle)
+            .font_family(".SystemUIFont")
             .relative()
             .flex()
             .flex_col()
@@ -187,6 +188,7 @@ impl Render for VitroApp {
                     .flex()
                     .flex_row()
                     .flex_1()
+                    .min_h_0()
                     .w_full()
                     .overflow_hidden()
                     .when(!self.sidebar_collapsed, |el| {
@@ -385,7 +387,7 @@ fn main() {
         register_keybindings(cx);
         register_menus(cx);
 
-        let bounds = Bounds::centered(None, size(px(1040.0), px(640.0)), cx);
+        let bounds = Bounds::centered(None, size(px(1280.0), px(800.0)), cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: Some(TitlebarOptions {

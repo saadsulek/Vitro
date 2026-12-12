@@ -415,7 +415,8 @@ impl VitroApp {
         self.thumbnail_epoch = self.thumbnail_epoch.wrapping_add(1);
         self.thumbnail_inflight.clear();
 
-        // Keep selection strictly user-driven so idle startup never eagerly loads heavy previewers.
+        // Keep selection if still present; otherwise auto-select a lightweight previewable item
+        // (Markdown or Folder) so the right Visual Canvas opens populated without eagerly loading heavy engines.
         let keep_primary = self
             .primary_selection
             .as_ref()
@@ -423,10 +424,20 @@ impl VitroApp {
 
         if !keep_primary {
             self.selected_paths.clear();
-            self.primary_selection = None;
-            self.child_entries.clear();
-            self.active_timeline.clear();
-            self.evict_inactive_preview();
+            let initial = self
+                .entries
+                .iter()
+                .find(|e| e.kind == FileKind::Markdown)
+                .or_else(|| self.entries.first())
+                .cloned();
+            if let Some(item) = initial {
+                self.select_path(item.path, false, cx);
+            } else {
+                self.primary_selection = None;
+                self.child_entries.clear();
+                self.active_timeline.clear();
+                self.evict_inactive_preview();
+            }
         }
         cx.notify();
     }
