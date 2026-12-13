@@ -14,7 +14,7 @@ Vitro is structured as a modular Cargo workspace with strict acyclic dependencie
 vitro/ (Cargo workspace root)
 ├── Cargo.toml                  # Shared workspace dependencies & release LTO profile
 ├── ARCHITECTURE.md             # This document
-├── PLAN.md                     # Phased delivery plan & acceptance gates
+├── README.md                   # Project overview, installation & usage guide
 ├── scripts/
 │   └── bundle-macos.sh         # Builds release Vitro.app with Info.plist & entitlements
 └── crates/
