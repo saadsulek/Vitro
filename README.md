@@ -18,6 +18,20 @@
 
 Vitro is a lightweight, native macOS file manager powered by **GPUI 0.3** on Metal and **AppKit (`objc2`)**—with zero Electron, zero WebViews, and zero JavaScript runtimes. It combines instant multi-tab browsing, native macOS Finder interoperability, hybrid Spotlight + SQLite FTS5 search, and a rich inline preview inspector for documents, media, code, and 3D models.
 
+<p align="center">
+  <img src="assets/screenshots/vitro-grid-3d.png" alt="Vitro Grid View with live wgpu Metal 3D inspector preview in Grey theme" width="100%" />
+  <br />
+  <em>Grid View with custom folder icons, Finder tags, and the embedded <code>wgpu</code> Metal 3D viewport in Quick View.</em>
+</p>
+
+## Screenshots
+
+| List View & Inline Code Preview (Black OLED) | Column View (White Light Theme) |
+| :---: | :---: |
+| ![List View & Code Preview](assets/screenshots/vitro-list-code.png) | ![Column View Light Theme](assets/screenshots/vitro-column-light.png) |
+| **Gallery View & Audio Waveform Preview** | **Themes, Density & Shortcut Settings** |
+| ![Gallery View & Audio Waveform](assets/screenshots/vitro-gallery-audio.png) | ![Settings Modal](assets/screenshots/vitro-settings.png) |
+
 ## Features
 
 - **Native Performance & Low Memory Footprint**
