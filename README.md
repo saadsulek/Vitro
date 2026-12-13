@@ -12,6 +12,7 @@
   <a href="https://github.com/saadsulek/Vitro/releases/tag/v1.0"><img src="https://img.shields.io/badge/release-v1.0-111111?style=flat-square" alt="Release v1.0" /></a>
   <img src="https://img.shields.io/badge/platform-macOS%2014%2B%20(Apple%20Silicon)-111111?style=flat-square" alt="macOS 14+ Apple Silicon" />
   <img src="https://img.shields.io/badge/built%20with-Rust%20%2B%20GPUI%20%2B%20Metal-111111?style=flat-square" alt="Built with Rust, GPUI, and Metal" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat-square" alt="MIT License" /></a>
 </p>
 
 ---
@@ -129,3 +130,7 @@ crates/
 ```
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the full technical design, composition pipeline, and memory budget specification.
+
+## License
+
+Vitro is open-source software licensed under the [MIT License](LICENSE).
