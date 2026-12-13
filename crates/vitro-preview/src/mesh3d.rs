@@ -219,7 +219,7 @@ fn load_obj(path: &Path) -> Result<LoadedMesh> {
             vertices.push(MeshVertex {
                 position: pos,
                 normal: norm,
-                color: [0.68, 0.75, 0.84],
+                color: [0.78, 0.78, 0.78],
             });
         }
         for idx in m.indices {
@@ -251,7 +251,7 @@ fn load_stl(path: &Path) -> Result<LoadedMesh> {
             vertices.push(MeshVertex {
                 position: [p[0], p[1], p[2]],
                 normal,
-                color: [0.72, 0.77, 0.85],
+                color: [0.78, 0.78, 0.78],
             });
         }
         indices.extend_from_slice(&[base, base + 1, base + 2]);
@@ -314,7 +314,7 @@ fn vs_main(in: VertexIn) -> VertexOut {
 @fragment
 fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     if (uniforms.mode.x > 0.5) {
-        return vec4<f32>(0.38, 0.72, 1.0, 1.0);
+        return vec4<f32>(0.86, 0.86, 0.86, 1.0);
     }
     let n = normalize(in.world_normal);
     let key_light = normalize(vec3<f32>(0.55, 0.85, 0.65));
@@ -323,11 +323,11 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
 
     let diff_key = max(dot(n, key_light), 0.0);
     let diff_fill = max(dot(n, fill_light), 0.0) * 0.35;
-    let fresnel = pow(1.0 - max(dot(n, vec3<f32>(0.0, 0.0, 1.0)), 0.0), 2.5) * 0.28;
+    let fresnel = pow(1.0 - max(dot(n, vec3<f32>(0.0, 0.0, 1.0)), 0.0), 2.5) * 0.22;
     let rim = max(dot(n, rim_light), 0.0) * 0.22;
 
     let studio = 0.24 + diff_key * 0.78 + diff_fill + rim;
-    let lit = in.color * studio + vec3<f32>(0.65, 0.82, 1.0) * fresnel;
+    let lit = in.color * studio + vec3<f32>(0.9, 0.9, 0.9) * fresnel;
     return vec4<f32>(clamp(lit, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }
 "#;
@@ -552,9 +552,9 @@ impl Mesh3DRenderer {
                     resolve_target: None,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(wgpu::Color {
-                            r: 0.055,
+                            r: 0.065,
                             g: 0.065,
-                            b: 0.088,
+                            b: 0.065,
                             a: 1.0,
                         }),
                         store: wgpu::StoreOp::Store,

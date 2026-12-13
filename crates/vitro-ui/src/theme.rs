@@ -1,16 +1,14 @@
 use gpui::{Hsla, Rgba, hsla, rgba};
-use vitro_core::{FileKind, TagColor};
+use vitro_core::{TagColor, ThemeMode};
 
-/// Semantic Liquid Glass color & surface tokens for Light, Dark, and Reduce Transparency modes.
-/// Uses single-layer alpha composition (`window_wash` transparent when Liquid Glass is active)
-/// so macOS `NSGlassEffectView` refraction shines cleanly through sidebar and toolbar chrome
-/// while keeping body typography >= 7:1 contrast.
+/// Minimalist monochrome theme tokens supporting Grey (soft graphite dark),
+/// Black (OLED pure dark), White (crisp light), and System (macOS Dark -> Grey, Light -> White).
 #[derive(Debug, Clone, Copy)]
 pub struct VitroTheme {
     pub dark: bool,
     pub reduce_transparency: bool,
 
-    // Single-pass translucent surfaces over native NSGlassEffectView
+    // Crisp opaque neutral surfaces
     pub window_wash: Rgba,
     pub sidebar_bg: Rgba,
     pub header_bg: Rgba,
@@ -20,159 +18,167 @@ pub struct VitroTheme {
     pub card_hover_bg: Rgba,
     pub card_selected_bg: Rgba,
     pub pill_bg: Rgba,
+    pub pill_hover_bg: Rgba,
     pub pill_active_bg: Rgba,
     pub input_bg: Rgba,
     pub canvas_bg: Rgba,
     pub status_bg: Rgba,
+    pub modal_backdrop: Rgba,
+    pub modal_bg: Rgba,
 
-    // Specular 1px glass borders
+    // Hairline borders
     pub border_subtle: Rgba,
     pub border_specular: Rgba,
     pub border_selected: Rgba,
 
-    // High-legibility SF Pro typography hierarchy
+    // Typography hierarchy
     pub text_primary: Rgba,
     pub text_secondary: Rgba,
     pub text_muted: Rgba,
     pub text_on_accent: Rgba,
 
-    // Accent & semantic tones
-    pub accent: Rgba,
+    // Semantic & soft accent tones
     pub accent_soft: Rgba,
     pub danger: Rgba,
+
+    // Icon tones
+    pub icon_primary: Rgba,
+    pub icon_muted: Rgba,
+    pub folder_color: Rgba,
 }
 
 impl VitroTheme {
-    pub fn new(dark: bool, reduce_transparency: bool) -> Self {
-        if dark {
-            let a = |alpha: u32| -> u32 {
-                if reduce_transparency { 0xFF } else { alpha }
-            };
-            Self {
+    pub fn from_mode(mode: ThemeMode, system_dark: bool, reduce_transparency: bool) -> Self {
+        let resolved = match mode {
+            ThemeMode::System => {
+                if system_dark {
+                    ThemeMode::Grey
+                } else {
+                    ThemeMode::White
+                }
+            }
+            other => other,
+        };
+
+        match resolved {
+            ThemeMode::Grey => Self {
                 dark: true,
                 reduce_transparency,
-                // Zero wash on root so NSGlassEffectView isn't double-occluded.
-                window_wash: if reduce_transparency {
-                    rgba(0x12161FFF)
-                } else {
-                    rgba(0x00000000)
-                },
-                sidebar_bg: rgba(0x14192400 | a(0x42)),
-                header_bg: rgba(0x181E2B00 | a(0x58)),
-                content_bg: rgba(0x13172200 | a(0xA6)),
-                inspector_bg: rgba(0x161B2700 | a(0x88)),
-                card_bg: rgba(0x21283800 | a(0xB8)),
-                card_hover_bg: rgba(0x2A334700 | a(0xD6)),
-                card_selected_bg: rgba(0x1F3B6600 | a(0xDC)),
-                pill_bg: rgba(0xFFFFFF00 | if reduce_transparency { 0x22 } else { 0x16 }),
-                pill_active_bg: rgba(0x2F80EDFF),
-                input_bg: rgba(0x0C101800 | a(0x8C)),
-                canvas_bg: rgba(0x0E121B00 | a(0xCC)),
-                status_bg: rgba(0x14192400 | a(0x96)),
-                border_subtle: rgba(0xFFFFFF1C),
-                border_specular: rgba(0xFFFFFF38),
-                border_selected: rgba(0x58A6FFDD),
-                text_primary: rgba(0xF5F7FCFF),
-                text_secondary: rgba(0xC2CCE0FF),
-                text_muted: rgba(0x8A97B0FF),
-                text_on_accent: rgba(0xFFFFFFFF),
-                accent: rgba(0x4D96FFFF),
-                accent_soft: rgba(0x3B82F636),
-                danger: rgba(0xF87171FF),
-            }
-        } else {
-            let a = |alpha: u32| -> u32 {
-                if reduce_transparency { 0xFF } else { alpha }
-            };
-            Self {
+                window_wash: rgba(0x1C1C1EFF),
+                sidebar_bg: rgba(0x232325FF),
+                header_bg: rgba(0x242426FF),
+                content_bg: rgba(0x1C1C1EFF),
+                inspector_bg: rgba(0x232325FF),
+                card_bg: rgba(0x2A2A2DFF),
+                card_hover_bg: rgba(0x333336FF),
+                card_selected_bg: rgba(0x3C3C40FF),
+                pill_bg: rgba(0x2E2E31FF),
+                pill_hover_bg: rgba(0x39393DFF),
+                pill_active_bg: rgba(0xF2F2F5FF),
+                input_bg: rgba(0x2A2A2DFF),
+                canvas_bg: rgba(0x252528FF),
+                status_bg: rgba(0x212123FF),
+                modal_backdrop: rgba(0x00000088),
+                modal_bg: rgba(0x242426FF),
+                border_subtle: rgba(0xFFFFFF16),
+                border_specular: rgba(0xFFFFFF2C),
+                border_selected: rgba(0xFFFFFF66),
+                text_primary: rgba(0xF2F2F5FF),
+                text_secondary: rgba(0xAEAEB2FF),
+                text_muted: rgba(0x7E7E84FF),
+                text_on_accent: rgba(0x1C1C1EFF),
+                accent_soft: rgba(0xFFFFFF18),
+                danger: rgba(0xE85C54FF),
+                icon_primary: rgba(0xE6E6EAFF),
+                icon_muted: rgba(0x94949AFF),
+                folder_color: rgba(0x5CA9F8FF),
+            },
+            ThemeMode::Black => Self {
+                dark: true,
+                reduce_transparency,
+                window_wash: rgba(0x0A0A0AFF),
+                sidebar_bg: rgba(0x0F0F0FFF),
+                header_bg: rgba(0x0F0F0FFF),
+                content_bg: rgba(0x0A0A0AFF),
+                inspector_bg: rgba(0x0F0F0FFF),
+                card_bg: rgba(0x141414FF),
+                card_hover_bg: rgba(0x1C1C1CFF),
+                card_selected_bg: rgba(0x232323FF),
+                pill_bg: rgba(0x191919FF),
+                pill_hover_bg: rgba(0x242424FF),
+                pill_active_bg: rgba(0xF5F5F5FF),
+                input_bg: rgba(0x151515FF),
+                canvas_bg: rgba(0x121212FF),
+                status_bg: rgba(0x0C0C0CFF),
+                modal_backdrop: rgba(0x000000A8),
+                modal_bg: rgba(0x121212FF),
+                border_subtle: rgba(0xFFFFFF16),
+                border_specular: rgba(0xFFFFFF2A),
+                border_selected: rgba(0xFFFFFF5C),
+                text_primary: rgba(0xF5F5F5FF),
+                text_secondary: rgba(0xA3A3A3FF),
+                text_muted: rgba(0x6B6B6BFF),
+                text_on_accent: rgba(0x0A0A0AFF),
+                accent_soft: rgba(0xFFFFFF16),
+                danger: rgba(0xE5534BFF),
+                icon_primary: rgba(0xE5E5E5FF),
+                icon_muted: rgba(0x888888FF),
+                folder_color: rgba(0x56A3F5FF),
+            },
+            ThemeMode::White | ThemeMode::System => Self {
                 dark: false,
                 reduce_transparency,
-                window_wash: if reduce_transparency {
-                    rgba(0xF1F4F9FF)
-                } else {
-                    rgba(0x00000000)
-                },
-                sidebar_bg: rgba(0xF6F9FF00 | a(0x58)),
-                header_bg: rgba(0xFFFFFF00 | a(0x78)),
-                content_bg: rgba(0xF8FAFD00 | a(0xC6)),
-                inspector_bg: rgba(0xFFFFFF00 | a(0xAE)),
-                card_bg: rgba(0xFFFFFF00 | a(0xD8)),
-                card_hover_bg: rgba(0xFFFFFF00 | a(0xF5)),
-                card_selected_bg: rgba(0xE2EEFFFF),
-                pill_bg: rgba(0x0F172A00 | if reduce_transparency { 0x14 } else { 0x0C }),
-                pill_active_bg: rgba(0x007AFFFF),
-                input_bg: rgba(0xFFFFFF00 | a(0xCC)),
-                canvas_bg: rgba(0xEFF3F900 | a(0xEA)),
-                status_bg: rgba(0xF5F7FB00 | a(0xCC)),
-                border_subtle: rgba(0x0F172A1A),
-                border_specular: rgba(0xFFFFFFCC),
-                border_selected: rgba(0x007AFFC4),
-                text_primary: rgba(0x0F172AFF),
-                text_secondary: rgba(0x475569FF),
-                text_muted: rgba(0x64748BFF),
+                window_wash: rgba(0xFFFFFFFF),
+                sidebar_bg: rgba(0xF6F6F7FF),
+                header_bg: rgba(0xFAFAFBFF),
+                content_bg: rgba(0xFFFFFFFF),
+                inspector_bg: rgba(0xF8F8F9FF),
+                card_bg: rgba(0xF4F4F5FF),
+                card_hover_bg: rgba(0xEBEBECFF),
+                card_selected_bg: rgba(0xE2E2E5FF),
+                pill_bg: rgba(0xEFEFF1FF),
+                pill_hover_bg: rgba(0xE4E4E7FF),
+                pill_active_bg: rgba(0x141416FF),
+                input_bg: rgba(0xF2F2F4FF),
+                canvas_bg: rgba(0xF3F3F5FF),
+                status_bg: rgba(0xF6F6F7FF),
+                modal_backdrop: rgba(0x00000052),
+                modal_bg: rgba(0xFFFFFFFF),
+                border_subtle: rgba(0x00000014),
+                border_specular: rgba(0x00000028),
+                border_selected: rgba(0x00000066),
+                text_primary: rgba(0x141416FF),
+                text_secondary: rgba(0x525256FF),
+                text_muted: rgba(0x84848AFF),
                 text_on_accent: rgba(0xFFFFFFFF),
-                accent: rgba(0x007AFFFF),
-                accent_soft: rgba(0x007AFF1E),
-                danger: rgba(0xDC2626FF),
-            }
+                accent_soft: rgba(0x0000000F),
+                danger: rgba(0xCC2E2EFF),
+                icon_primary: rgba(0x222226FF),
+                icon_muted: rgba(0x737378FF),
+                folder_color: rgba(0x2E86E5FF),
+            },
         }
+    }
+
+    /// Native sRGB background tuple for `NSWindow::setBackgroundColor`.
+    pub fn window_bg_rgb(&self) -> (f64, f64, f64) {
+        (
+            self.window_wash.r as f64,
+            self.window_wash.g as f64,
+            self.window_wash.b as f64,
+        )
     }
 
     pub fn tag_color(&self, color: TagColor) -> Rgba {
         match color {
-            TagColor::Red => rgba(0xFF453AFF),
-            TagColor::Orange => rgba(0xFF9F0AFF),
-            TagColor::Yellow => rgba(0xF5B700FF),
-            TagColor::Green => rgba(0x30D158FF),
-            TagColor::Blue => rgba(0x0A84FFFF),
-            TagColor::Purple => rgba(0xBF5AF2FF),
-            TagColor::Gray => rgba(0x8E8E93FF),
+            TagColor::Red => rgba(0xE04F47FF),
+            TagColor::Orange => rgba(0xE08B35FF),
+            TagColor::Yellow => rgba(0xD4A72CFF),
+            TagColor::Green => rgba(0x3AA757FF),
+            TagColor::Blue => rgba(0x5282C8FF),
+            TagColor::Purple => rgba(0x9867C5FF),
+            TagColor::Gray => rgba(0x8A8A8AFF),
             TagColor::None => self.text_muted,
-        }
-    }
-
-    pub fn kind_badge_bg(&self, kind: FileKind) -> Rgba {
-        match kind {
-            FileKind::Folder => rgba(0x3B82F62A),
-            FileKind::Pdf => rgba(0xEF44442A),
-            FileKind::Image => rgba(0x10B9812A),
-            FileKind::Model3D => rgba(0x8B5CF62A),
-            FileKind::Video => rgba(0xEC48992A),
-            FileKind::Audio => rgba(0xF59E0B2A),
-            FileKind::Document | FileKind::Markdown => rgba(0x06B6D42A),
-            FileKind::Code => rgba(0x6366F12A),
-            FileKind::Presentation => rgba(0xF973162A),
-            FileKind::Archive | FileKind::Other => rgba(0x64748B2A),
-        }
-    }
-
-    pub fn kind_badge_fg(&self, kind: FileKind) -> Rgba {
-        if self.dark {
-            match kind {
-                FileKind::Folder => rgba(0x8CC2FFFF),
-                FileKind::Pdf => rgba(0xFCA5A5FF),
-                FileKind::Image => rgba(0x6EE7B7FF),
-                FileKind::Model3D => rgba(0xC4B5FDFF),
-                FileKind::Video => rgba(0xF9A8D4FF),
-                FileKind::Audio => rgba(0xFCD34DFF),
-                FileKind::Document | FileKind::Markdown => rgba(0x67E8F9FF),
-                FileKind::Code => rgba(0xA5B4FCFF),
-                FileKind::Presentation => rgba(0xFDBA74FF),
-                FileKind::Archive | FileKind::Other => rgba(0xCBD5E1FF),
-            }
-        } else {
-            match kind {
-                FileKind::Folder => rgba(0x1D4ED8FF),
-                FileKind::Pdf => rgba(0xB91C1CFF),
-                FileKind::Image => rgba(0x047857FF),
-                FileKind::Model3D => rgba(0x6D28D9FF),
-                FileKind::Video => rgba(0xBE185DFF),
-                FileKind::Audio => rgba(0xB45309FF),
-                FileKind::Document | FileKind::Markdown => rgba(0x0E7490FF),
-                FileKind::Code => rgba(0x4338CAFF),
-                FileKind::Presentation => rgba(0xC2410CFF),
-                FileKind::Archive | FileKind::Other => rgba(0x475569FF),
-            }
         }
     }
 
@@ -201,5 +207,36 @@ impl VitroTheme {
         };
         h /= 6.0;
         hsla(h, s, l, 1.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn theme_modes_resolve_distinct_surfaces() {
+        let grey = VitroTheme::from_mode(ThemeMode::Grey, false, false);
+        let black = VitroTheme::from_mode(ThemeMode::Black, false, false);
+        let white = VitroTheme::from_mode(ThemeMode::White, true, false);
+        let sys_dark = VitroTheme::from_mode(ThemeMode::System, true, false);
+        let sys_light = VitroTheme::from_mode(ThemeMode::System, false, false);
+
+        assert!(grey.dark);
+        assert!(black.dark);
+        assert!(!white.dark);
+        assert!(sys_dark.dark);
+        assert!(!sys_light.dark);
+
+        // Grey is noticeably softer than Black OLED pitch black.
+        assert!(grey.content_bg.r > black.content_bg.r);
+        assert_eq!(sys_dark.content_bg, grey.content_bg);
+        assert_eq!(sys_light.content_bg, white.content_bg);
+        assert!(white.content_bg.r > 0.95);
+
+        // Folders use a distinct blue hue so they clearly stand out from neutral files/documents.
+        for theme in [grey, black, white] {
+            assert!(theme.folder_color.b > theme.folder_color.r + 0.25);
+        }
     }
 }

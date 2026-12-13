@@ -124,18 +124,27 @@ impl FileKind {
 
         match ext.as_str() {
             "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "tiff" | "tif" | "heic" | "heif"
-            | "svg" | "ico" | "raw" | "dng" | "cr2" | "nef" | "arw" | "psd" => Self::Image,
+            | "svg" | "ico" | "raw" | "dng" | "cr2" | "nef" | "arw" | "psd" | "fig" | "sketch" => {
+                Self::Image
+            }
             "pdf" => Self::Pdf,
-            "docx" | "doc" | "rtf" | "pages" | "odt" | "txt" | "csv" => Self::Document,
+            "docx" | "doc" | "rtf" | "pages" | "odt" | "txt" | "csv" | "tsv" | "xlsx" | "xls"
+            | "numbers" | "log" => Self::Document,
             "md" | "markdown" | "mdx" => Self::Markdown,
             "key" | "pptx" | "ppt" | "odp" => Self::Presentation,
             "rs" | "ts" | "tsx" | "js" | "jsx" | "py" | "swift" | "c" | "h" | "cpp" | "hpp"
-            | "m" | "mm" | "go" | "java" | "kt" | "rb" | "sh" | "zsh" | "toml" | "yaml" | "yml"
-            | "json" | "xml" | "html" | "css" | "sql" | "wgsl" | "metal" | "glsl" => Self::Code,
-            "obj" | "gltf" | "glb" | "stl" | "usdz" | "usd" | "fbx" | "ply" => Self::Model3D,
+            | "m" | "mm" | "go" | "java" | "kt" | "rb" | "sh" | "zsh" | "bash" | "fish"
+            | "command" | "toml" | "yaml" | "yml" | "json" | "xml" | "plist" | "html" | "htm"
+            | "css" | "scss" | "less" | "sql" | "wgsl" | "metal" | "glsl" | "ini" | "env"
+            | "xcconfig" | "entitlements" | "storekit" => Self::Code,
+            "obj" | "gltf" | "glb" | "stl" | "usdz" | "usd" | "fbx" | "ply" | "blend" => {
+                Self::Model3D
+            }
             "mp4" | "mov" | "m4v" | "mkv" | "webm" | "avi" | "prores" => Self::Video,
             "mp3" | "wav" | "flac" | "m4a" | "aac" | "ogg" | "aiff" | "aif" | "opus" => Self::Audio,
-            "zip" | "tar" | "gz" | "tgz" | "bz2" | "xz" | "7z" | "rar" | "dmg" => Self::Archive,
+            "zip" | "tar" | "gz" | "tgz" | "bz2" | "xz" | "7z" | "rar" | "dmg" | "iso" => {
+                Self::Archive
+            }
             _ => Self::Other,
         }
     }

@@ -22,9 +22,9 @@ pub fn default_quick_access() -> Vec<QuickAccessItem> {
     let home = user_home_dir();
     let mut items = vec![
         QuickAccessItem {
-            name: "Recents".to_string(),
+            name: "Home".to_string(),
             path: home.clone(),
-            icon_key: "clock",
+            icon_key: "home",
         },
         QuickAccessItem {
             name: "Desktop".to_string(),
@@ -32,14 +32,14 @@ pub fn default_quick_access() -> Vec<QuickAccessItem> {
             icon_key: "desktop",
         },
         QuickAccessItem {
-            name: "Downloads".to_string(),
-            path: home.join("Downloads"),
-            icon_key: "download",
-        },
-        QuickAccessItem {
             name: "Documents".to_string(),
             path: home.join("Documents"),
             icon_key: "document",
+        },
+        QuickAccessItem {
+            name: "Downloads".to_string(),
+            path: home.join("Downloads"),
+            icon_key: "download",
         },
     ];
     items.retain(|item| item.path.exists());
@@ -52,7 +52,7 @@ struct PersistedStore {
     favorites: Vec<PathBuf>,
 }
 
-/// Manages pinned workspace projects and favorite files stored under
+/// Manages user-pinned folders and favorite files stored under
 /// `~/Library/Application Support/Vitro/workspaces.json`.
 #[derive(Debug)]
 pub struct WorkspaceStore {
@@ -75,34 +75,36 @@ impl WorkspaceStore {
         if let Ok(raw) = fs::read_to_string(&store_path)
             && let Ok(parsed) = serde_json::from_str::<PersistedStore>(&raw)
         {
-            return Self {
+            // Strip legacy placeholder defaults and deduplicate by path.
+            // Preserve valid user pins even if macOS TCC hasn't granted folder access yet at startup.
+            let mut seen = HashSet::new();
+            let mut projects = Vec::new();
+            let mut changed = false;
+            for proj in parsed.projects {
+                if proj.id.starts_with("default-") {
+                    changed = true;
+                    continue;
+                }
+                if !seen.insert(proj.path.clone()) {
+                    changed = true;
+                    continue;
+                }
+                projects.push(proj);
+            }
+            let store = Self {
                 store_path,
-                projects: parsed.projects,
+                projects,
                 favorites: parsed.favorites.into_iter().collect(),
             };
-        }
-
-        let home = user_home_dir();
-        let mut defaults = Vec::new();
-        let candidates = [
-            ("Product Launch", home.join("Documents"), TagColor::Blue),
-            ("Brand Redesign", home.join("Pictures"), TagColor::Purple),
-            ("Research 2026", home.join("Downloads"), TagColor::Green),
-        ];
-        for (idx, (name, path, color)) in candidates.into_iter().enumerate() {
-            if path.exists() {
-                defaults.push(WorkspaceProject {
-                    id: format!("default-{}", idx + 1),
-                    name: name.to_string(),
-                    path,
-                    badge_color: color,
-                });
+            if changed {
+                let _ = store.save();
             }
+            return store;
         }
 
         Self {
             store_path,
-            projects: defaults,
+            projects: Vec::new(),
             favorites: HashSet::new(),
         }
     }
@@ -120,7 +122,14 @@ impl WorkspaceStore {
         Ok(())
     }
 
-    pub fn add_project(&mut self, name: String, path: PathBuf, color: TagColor) {
+    pub fn is_pinned(&self, path: &Path) -> bool {
+        self.projects.iter().any(|p| p.path == path)
+    }
+
+    pub fn add_project(&mut self, name: String, path: PathBuf, color: TagColor) -> bool {
+        if self.is_pinned(&path) {
+            return false;
+        }
         let id = format!("ws-{}", chrono::Utc::now().timestamp_millis());
         self.projects.push(WorkspaceProject {
             id,
@@ -129,6 +138,27 @@ impl WorkspaceStore {
             badge_color: color,
         });
         let _ = self.save();
+        true
+    }
+
+    pub fn remove_project(&mut self, id: &str) -> bool {
+        let before = self.projects.len();
+        self.projects.retain(|p| p.id != id);
+        let removed = self.projects.len() < before;
+        if removed {
+            let _ = self.save();
+        }
+        removed
+    }
+
+    pub fn remove_project_by_path(&mut self, path: &Path) -> bool {
+        let before = self.projects.len();
+        self.projects.retain(|p| p.path != path);
+        let removed = self.projects.len() < before;
+        if removed {
+            let _ = self.save();
+        }
+        removed
     }
 
     pub fn is_favorite(&self, path: &Path) -> bool {
@@ -145,5 +175,46 @@ impl WorkspaceStore {
         };
         let _ = self.save();
         now_fav
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    #[test]
+    fn workspace_store_starts_empty_strips_legacy_defaults_and_deduplicates() {
+        let dir = TempDir::new().expect("temp dir");
+        let real_folder = dir.path().join("MyProject");
+        fs::create_dir(&real_folder).expect("mkdir");
+        let store_file = dir.path().join("workspaces.json");
+
+        // Fresh store starts clean (no fake seeded projects).
+        let mut store = WorkspaceStore::load_from(store_file.clone());
+        assert!(store.projects.is_empty());
+
+        // Adding works once and deduplicates repeat adds.
+        assert!(store.add_project("MyProject".into(), real_folder.clone(), TagColor::Gray));
+        assert!(!store.add_project("MyProject".into(), real_folder.clone(), TagColor::Gray));
+        assert_eq!(store.projects.len(), 1);
+
+        // Simulate legacy file containing default-* placeholders and a duplicate path.
+        let legacy = serde_json::json!({
+            "projects": [
+                { "id": "default-1", "name": "Product Launch", "path": real_folder, "badge_color": "Blue" },
+                { "id": "ws-1", "name": "MyProject", "path": real_folder, "badge_color": "Gray" },
+                { "id": "ws-2", "name": "Dup", "path": real_folder, "badge_color": "Gray" }
+            ],
+            "favorites": []
+        });
+        fs::write(&store_file, legacy.to_string()).expect("write legacy");
+
+        let mut reloaded = WorkspaceStore::load_from(store_file);
+        assert_eq!(reloaded.projects.len(), 1);
+        assert_eq!(reloaded.projects[0].id, "ws-1");
+
+        assert!(reloaded.remove_project("ws-1"));
+        assert!(reloaded.projects.is_empty());
     }
 }

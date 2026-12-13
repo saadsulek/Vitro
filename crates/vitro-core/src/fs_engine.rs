@@ -42,6 +42,46 @@ fn count_visible_children(dir: &Path) -> Option<usize> {
     Some(count)
 }
 
+/// Lightweight single-path inspection for global search results (skips subfolder child scan
+/// and xattr reads so hydrating dozens of Spotlight hits takes sub-millisecond time).
+pub fn inspect_entry_fast(path: &Path) -> Result<FileEntry> {
+    let symlink_meta = fs::symlink_metadata(path)
+        .with_context(|| format!("failed to stat {}", path.display()))?;
+    let is_symlink = symlink_meta.file_type().is_symlink();
+    let meta = fs::metadata(path).unwrap_or(symlink_meta);
+    let is_dir = meta.is_dir();
+
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| path.display().to_string());
+    let is_hidden = name.starts_with('.');
+    let extension = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+
+    let kind = FileKind::from_path(path, is_dir);
+
+    Ok(FileEntry {
+        path: path.to_path_buf(),
+        name,
+        extension,
+        is_dir,
+        is_hidden,
+        is_symlink,
+        size_bytes: if is_dir { 0 } else { meta.len() },
+        child_count: None,
+        kind,
+        created: system_time_to_utc(meta.created()),
+        modified: system_time_to_utc(meta.modified()),
+        accessed: system_time_to_utc(meta.accessed()),
+        tags: Vec::new(),
+    })
+}
+
 /// Inspect a single path and build a `FileEntry` including macOS Finder tags.
 pub fn inspect_entry(path: &Path) -> Result<FileEntry> {
     let symlink_meta = fs::symlink_metadata(path)
@@ -56,14 +96,11 @@ pub fn inspect_entry(path: &Path) -> Result<FileEntry> {
         .map(|s| s.to_string())
         .unwrap_or_else(|| path.display().to_string());
     let is_hidden = name.starts_with('.');
-    let extension = if is_dir {
-        String::new()
-    } else {
-        path.extension()
-            .and_then(|e| e.to_str())
-            .map(|s| s.to_ascii_lowercase())
-            .unwrap_or_default()
-    };
+    let extension = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
 
     let kind = FileKind::from_path(path, is_dir);
     let child_count = if is_dir {
@@ -89,13 +126,25 @@ pub fn inspect_entry(path: &Path) -> Result<FileEntry> {
     })
 }
 
-/// Read, filter, and sort entries in `dir`.
+/// Read, filter, and sort entries in `dir` with folders grouped first.
 pub fn read_directory(
     dir: &Path,
     show_hidden: bool,
     filters: &[FilterChip],
     sort_field: SortField,
     sort_direction: SortDirection,
+) -> Result<Vec<FileEntry>> {
+    read_directory_with_options(dir, show_hidden, filters, sort_field, sort_direction, true)
+}
+
+/// Read, filter, and sort entries in `dir` with configurable folder grouping.
+pub fn read_directory_with_options(
+    dir: &Path,
+    show_hidden: bool,
+    filters: &[FilterChip],
+    sort_field: SortField,
+    sort_direction: SortDirection,
+    folders_first: bool,
 ) -> Result<Vec<FileEntry>> {
     let read_dir =
         fs::read_dir(dir).with_context(|| format!("failed to read directory {}", dir.display()))?;
@@ -115,16 +164,26 @@ pub fn read_directory(
         entries.push(entry);
     }
 
-    sort_entries(&mut entries, sort_field, sort_direction);
+    sort_entries_with_options(&mut entries, sort_field, sort_direction, folders_first);
     Ok(entries)
 }
 
 pub fn sort_entries(entries: &mut [FileEntry], field: SortField, direction: SortDirection) {
+    sort_entries_with_options(entries, field, direction, true);
+}
+
+pub fn sort_entries_with_options(
+    entries: &mut [FileEntry],
+    field: SortField,
+    direction: SortDirection,
+    folders_first: bool,
+) {
     entries.sort_by(|a, b| {
-        // Keep folders grouped first, matching macOS Finder expectation.
-        let dir_ord = b.is_dir.cmp(&a.is_dir);
-        if dir_ord != std::cmp::Ordering::Equal {
-            return dir_ord;
+        if folders_first {
+            let dir_ord = b.is_dir.cmp(&a.is_dir);
+            if dir_ord != std::cmp::Ordering::Equal {
+                return dir_ord;
+            }
         }
         let ord = match field {
             SortField::Name => a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase()),
@@ -193,17 +252,30 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<()> {
         let entry = entry?;
         let ty = entry.file_type()?;
         let dst_path = dst.join(entry.file_name());
-        if ty.is_dir() {
+        if ty.is_symlink() {
+            if let Ok(target) = fs::read_link(entry.path()) {
+                let _ = std::os::unix::fs::symlink(target, &dst_path);
+            }
+        } else if ty.is_dir() {
             copy_dir_recursive(&entry.path(), &dst_path)?;
-        } else {
+        } else if ty.is_file() {
             fs::copy(entry.path(), &dst_path)?;
         }
     }
     Ok(())
 }
 
+fn is_same_or_descendant(src: &Path, target_dir: &Path) -> bool {
+    let src_canon = fs::canonicalize(src).unwrap_or_else(|_| src.to_path_buf());
+    let dst_canon = fs::canonicalize(target_dir).unwrap_or_else(|_| target_dir.to_path_buf());
+    dst_canon == src_canon || dst_canon.starts_with(&src_canon)
+}
+
 /// Copy a file or directory into `target_dir` using a collision-safe name.
 pub fn copy_entry(src: &Path, target_dir: &Path) -> Result<PathBuf> {
+    if src.is_dir() && is_same_or_descendant(src, target_dir) {
+        anyhow::bail!("cannot copy a folder into itself");
+    }
     let name = src
         .file_name()
         .and_then(|n| n.to_str())
@@ -226,6 +298,9 @@ pub fn duplicate_entry(src: &Path) -> Result<PathBuf> {
 
 /// Move a file or directory into `target_dir` (falls back to copy+remove across filesystems).
 pub fn move_entry(src: &Path, target_dir: &Path) -> Result<PathBuf> {
+    if src.is_dir() && is_same_or_descendant(src, target_dir) {
+        anyhow::bail!("cannot move a folder into itself");
+    }
     let name = src
         .file_name()
         .and_then(|n| n.to_str())
@@ -244,7 +319,7 @@ pub fn move_entry(src: &Path, target_dir: &Path) -> Result<PathBuf> {
     Ok(dst)
 }
 
-/// Rename an entry in-place within its parent directory.
+/// Rename an entry in-place within its parent directory (supports case-only renames on APFS).
 pub fn rename_entry(src: &Path, new_name: &str) -> Result<PathBuf> {
     let trimmed = new_name.trim();
     anyhow::ensure!(!trimmed.is_empty(), "new filename cannot be empty");
@@ -254,7 +329,13 @@ pub fn rename_entry(src: &Path, new_name: &str) -> Result<PathBuf> {
     );
     let parent = src.parent().context("entry has no parent directory")?;
     let dst = parent.join(trimmed);
-    anyhow::ensure!(!dst.exists(), "a file named '{}' already exists", trimmed);
+    let is_case_only = src
+        .file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|old| old.eq_ignore_ascii_case(trimmed) && old != trimmed);
+    if !is_case_only {
+        anyhow::ensure!(!dst.exists(), "a file named '{}' already exists", trimmed);
+    }
     fs::rename(src, &dst)
         .with_context(|| format!("failed to rename {} to {}", src.display(), dst.display()))?;
     Ok(dst)
@@ -268,7 +349,18 @@ pub fn create_folder(parent: &Path, name: &str) -> Result<PathBuf> {
     Ok(dst)
 }
 
-/// Move an entry to the native macOS Trash.
+/// Move an entry to the native macOS Trash via `NSFileManager::trashItemAtURL`
+/// (in-process, fast, requires no AppleScript/Finder Automation permissions).
+#[cfg(target_os = "macos")]
+pub fn trash_entry(path: &Path) -> Result<()> {
+    use trash::macos::{DeleteMethod, TrashContextExtMacos};
+    let mut ctx = trash::TrashContext::new();
+    ctx.set_delete_method(DeleteMethod::NsFileManager);
+    ctx.delete(path)
+        .with_context(|| format!("failed to move {} to Trash", path.display()))
+}
+
+#[cfg(not(target_os = "macos"))]
 pub fn trash_entry(path: &Path) -> Result<()> {
     trash::delete(path).with_context(|| format!("failed to move {} to Trash", path.display()))
 }
@@ -279,17 +371,27 @@ fn add_path_to_zip<W: io::Write + io::Seek>(
     current: &Path,
     options: SimpleFileOptions,
 ) -> Result<()> {
-    if current.is_dir() {
+    let meta = fs::symlink_metadata(current)
+        .with_context(|| format!("failed to inspect {}", current.display()))?;
+    let ft = meta.file_type();
+    if ft.is_symlink() {
+        return Ok(());
+    }
+    let rel = current
+        .strip_prefix(root)
+        .unwrap_or(current)
+        .to_string_lossy()
+        .into_owned();
+
+    if ft.is_dir() {
+        if !rel.is_empty() {
+            zip.add_directory(format!("{rel}/"), options)?;
+        }
         for entry in fs::read_dir(current)? {
             let entry = entry?;
             add_path_to_zip(zip, root, &entry.path(), options)?;
         }
-    } else {
-        let rel = current
-            .strip_prefix(root)
-            .unwrap_or(current)
-            .to_string_lossy()
-            .into_owned();
+    } else if ft.is_file() {
         zip.start_file(rel, options)?;
         let mut f = File::open(current)?;
         io::copy(&mut f, zip)?;
@@ -305,12 +407,20 @@ pub fn compress_to_zip(src: &Path) -> Result<PathBuf> {
         .and_then(|n| n.to_str())
         .unwrap_or("Archive");
     let dst = unique_destination(parent, &format!("{stem}.zip"));
-    let file = File::create(&dst)
-        .with_context(|| format!("failed to create zip archive {}", dst.display()))?;
-    let mut writer = zip::ZipWriter::new(file);
-    let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-    add_path_to_zip(&mut writer, parent, src, options)?;
-    writer.finish()?;
+    let result: Result<()> = (|| {
+        let file = File::create(&dst)
+            .with_context(|| format!("failed to create zip archive {}", dst.display()))?;
+        let mut writer = zip::ZipWriter::new(file);
+        let options =
+            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        add_path_to_zip(&mut writer, parent, src, options)?;
+        writer.finish()?;
+        Ok(())
+    })();
+    if let Err(err) = result {
+        let _ = fs::remove_file(&dst);
+        return Err(err);
+    }
     Ok(dst)
 }
 
@@ -352,12 +462,30 @@ mod tests {
 
         let renamed = rename_entry(&dup, "deck.pdf").expect("rename");
         assert_eq!(renamed.file_name().unwrap(), "deck.pdf");
+        // Case-only rename must succeed even on case-insensitive APFS.
+        let case_renamed = rename_entry(&renamed, "Deck.pdf").expect("case-only rename");
+        assert_eq!(case_renamed.file_name().unwrap(), "Deck.pdf");
 
-        let archive = compress_to_zip(&renamed).expect("zip");
+        let archive = compress_to_zip(&case_renamed).expect("zip");
         assert!(archive.exists());
         assert!(fs::metadata(&archive).unwrap().len() > 0);
 
+        // Compressing a folder with an empty subdir and dangling symlink must succeed.
+        let nested = create_folder(&sub, "Nested").expect("create nested");
+        let _ = std::os::unix::fs::symlink(root.join("nonexistent"), sub.join("broken_link"));
+        let folder_zip = compress_to_zip(&sub).expect("zip folder with symlink and empty dir");
+        assert!(folder_zip.exists());
+        assert!(fs::metadata(&folder_zip).unwrap().len() > 0);
+
+        // Trash non-existent path returns a clean Err rather than panicking.
+        assert!(trash_entry(&root.join("does_not_exist")).is_err());
+
         let space = query_disk_space(root).expect("disk space");
         assert!(space.total_bytes > 0);
+
+        // Guard: copying or moving a folder into itself or a child must fail cleanly.
+        assert!(copy_entry(&sub, &sub).is_err());
+        assert!(copy_entry(&sub, &nested).is_err());
+        assert!(move_entry(&sub, &nested).is_err());
     }
 }

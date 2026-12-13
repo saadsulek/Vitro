@@ -1,34 +1,67 @@
+mod anim;
 mod browser;
 mod header;
+mod icon_picker_modal;
+mod icons;
 mod inspector;
+mod keymap;
+mod settings_modal;
 mod sidebar;
 mod state;
 mod status_bar;
 mod theme;
 
-use crate::state::{
-    CloseTab, CopySelected, DuplicateSelected, FocusSearch, NavigateBack, NavigateForward,
-    NavigateParent, NewFolder, NewTab, OpenSelected, PasteClipboard, QuickLookSelected, QuitApp,
-    SelectNext, SelectPrev, StartRename, ToggleAppearance, ToggleFilters, ToggleHiddenFiles,
-    ToggleSidebar, TrashSelected, ViewColumn, ViewGallery, ViewGrid, ViewList, ViewSplit, VitroApp,
+use crate::keymap::{
+    CloseTab, CompressSelected, CopyCurrentDirPath, CopySelected, DuplicateSelected, FocusSearch,
+    GoDesktop, GoDocuments, GoDownloads, GoHome, NavigateBack, NavigateForward, NavigateParent,
+    NewFolder, NewTab, NextTab, OpenSelected, OpenSettings, PasteClipboard, PrevTab,
+    QuickLookSelected, QuitApp, RefreshDirectory, RevealInFinder, SelectAll, SelectFirst,
+    SelectLast, SelectNext, SelectPrev, SelectRowNext, SelectRowPrev, StartRename,
+    ToggleAppearance, ToggleFilters, ToggleHiddenFiles, ToggleInspector, TogglePinFolder,
+    ToggleSidebar, TrashSelected, ViewColumn, ViewGallery, ViewGrid, ViewList, ViewSplit,
 };
+use crate::state::{ActiveResize, VitroApp};
 use gpui::{
-    App, Bounds, Context, FontWeight, InteractiveElement, IntoElement, KeyBinding, KeyDownEvent,
-    Menu, MenuItem, ParentElement, Render, Styled, TitlebarOptions, Window,
+    App, Bounds, Context, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, MouseButton,
+    MouseMoveEvent, ParentElement, Render, Styled, TitlebarOptions, Window,
     WindowBackgroundAppearance, WindowBounds, WindowOptions, div, point, prelude::*, px, size,
 };
 use gpui_platform::application;
-use vitro_core::ViewMode;
+use vitro_core::{SettingsStore, StartupLocation, ViewMode};
 
 impl Render for VitroApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.attach_glass_if_needed(window);
+        self.sync_window_theme(window);
+        self.tick_animations(window);
+
         let t = self.theme;
-        let show_inspector = self.view_mode == ViewMode::Split;
+        let show_status_bar = self.settings_store.settings.show_status_bar;
+        let sidebar_t = self.sidebar_open_anim.value();
+        let sidebar_w = self.sidebar_width_anim.value();
+        let inspector_t = self.inspector_open_anim.value();
+        let inspector_w = self.inspector_width_anim.value();
+        let settings_t = self.settings_modal_anim.value();
+        let icon_picker_t = self.icon_picker_anim.value();
+        let icon_picker_folder = self
+            .icon_picker_target
+            .clone()
+            .or_else(|| self.icon_picker_last_folder.clone());
         let ctx_menu = self.context_menu.clone();
+        let ctx_t = self.context_menu_anim.value();
+        let active_resize = self.active_resize;
+        let viewport = window.viewport_size();
+        let viewport_w = f32::from(viewport.width);
+        let key_ctx = if self.recording_shortcut.is_some() {
+            "Recording"
+        } else if self.is_text_input_active() {
+            "Active TextInput"
+        } else {
+            "Active Browser"
+        };
 
         div()
             .id("vitro-root")
+            .key_context(key_ctx)
             .track_focus(&self.focus_handle)
             .font_family(".SystemUIFont")
             .relative()
@@ -37,49 +70,118 @@ impl Render for VitroApp {
             .size_full()
             .bg(t.window_wash)
             .text_color(t.text_primary)
-            // Bind action handlers (zero animation on high-frequency keyboard shortcuts)
+            .when(active_resize.is_some(), |el| el.cursor_col_resize())
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, window, cx| {
+                    if !this.focus_handle.is_focused(window) {
+                        window.focus(&this.focus_handle, cx);
+                    }
+                }),
+            )
+            .on_mouse_move(cx.listener(move |this, ev: &MouseMoveEvent, _, cx| {
+                if this.active_resize.is_some() {
+                    if ev.pressed_button != Some(MouseButton::Left) {
+                        this.finish_resize(cx);
+                    } else {
+                        this.update_resize_drag(f32::from(ev.position.x), viewport_w, cx);
+                    }
+                }
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.orbit_dragging = false;
+                    this.last_drag_pos = None;
+                    this.finish_resize(cx);
+                }),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.orbit_dragging = false;
+                    this.last_drag_pos = None;
+                    this.finish_resize(cx);
+                }),
+            )
+            // Global & browser action handlers
             .on_action(cx.listener(|_, _: &QuitApp, _, cx| cx.quit()))
+            .on_action(cx.listener(|this, _: &OpenSettings, _, cx| {
+                this.toggle_settings(cx);
+            }))
             .on_action(cx.listener(|this, _: &NewTab, _, cx| this.open_new_tab(cx)))
             .on_action(cx.listener(|this, _: &CloseTab, _, cx| {
                 let idx = this.tabs.active_index();
                 this.close_tab(idx, cx);
             }))
+            .on_action(cx.listener(|this, _: &NextTab, _, cx| this.next_tab(cx)))
+            .on_action(cx.listener(|this, _: &PrevTab, _, cx| this.prev_tab(cx)))
             .on_action(cx.listener(|this, _: &NavigateBack, _, cx| this.go_back(cx)))
             .on_action(cx.listener(|this, _: &NavigateForward, _, cx| this.go_forward(cx)))
             .on_action(cx.listener(|this, _: &NavigateParent, _, cx| this.go_parent(cx)))
+            .on_action(cx.listener(|this, _: &GoHome, _, cx| {
+                this.go_to_place(StartupLocation::Home, cx);
+            }))
+            .on_action(cx.listener(|this, _: &GoDesktop, _, cx| {
+                this.go_to_place(StartupLocation::Desktop, cx);
+            }))
+            .on_action(cx.listener(|this, _: &GoDocuments, _, cx| {
+                this.go_to_place(StartupLocation::Documents, cx);
+            }))
+            .on_action(cx.listener(|this, _: &GoDownloads, _, cx| {
+                this.go_to_place(StartupLocation::Downloads, cx);
+            }))
+            .on_action(cx.listener(|this, _: &RefreshDirectory, _, cx| {
+                this.refresh_directory(cx);
+            }))
             .on_action(cx.listener(|this, _: &FocusSearch, _, cx| {
-                this.search_focused = true;
-                this.renaming_path = None;
-                cx.notify();
+                if !this.settings_open && this.icon_picker_target.is_none() {
+                    this.search_focused = true;
+                    this.cancel_rename(cx);
+                    cx.notify();
+                }
             }))
             .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| {
-                this.sidebar_collapsed = !this.sidebar_collapsed;
-                cx.notify();
+                this.toggle_sidebar(cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleInspector, _, cx| {
+                this.toggle_inspector(cx);
             }))
             .on_action(cx.listener(|this, _: &ToggleFilters, _, cx| {
-                this.filters_collapsed = !this.filters_collapsed;
-                cx.notify();
+                this.toggle_filters(cx);
             }))
             .on_action(cx.listener(|this, _: &ToggleHiddenFiles, _, cx| {
-                this.show_hidden = !this.show_hidden;
-                this.reload_active_directory(cx);
+                this.toggle_hidden_files(cx);
             }))
-            .on_action(cx.listener(|this, _: &ToggleAppearance, _, cx| {
-                this.toggle_appearance(cx);
+            .on_action(cx.listener(|this, _: &TogglePinFolder, _, cx| {
+                this.toggle_pin_current_folder(cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleAppearance, window, cx| {
+                this.toggle_appearance(window, cx);
             }))
             .on_action(cx.listener(|this, _: &QuickLookSelected, _, cx| {
-                if !this.search_focused && this.renaming_path.is_none() {
+                if !this.is_text_input_active() {
                     this.quick_look_selected(cx);
                 }
             }))
             .on_action(cx.listener(|this, _: &CopySelected, _, cx| {
                 this.copy_selected_files(cx);
             }))
+            .on_action(cx.listener(|this, _: &CopyCurrentDirPath, _, cx| {
+                this.copy_current_dir_path(cx);
+            }))
             .on_action(cx.listener(|this, _: &PasteClipboard, _, cx| {
                 this.paste_from_clipboard(cx);
             }))
             .on_action(cx.listener(|this, _: &DuplicateSelected, _, cx| {
                 this.duplicate_selected(cx);
+            }))
+            .on_action(cx.listener(|this, _: &CompressSelected, _, cx| {
+                this.compress_selected(cx);
+            }))
+            .on_action(cx.listener(|this, _: &RevealInFinder, _, cx| {
+                this.reveal_selected_in_finder();
+                cx.notify();
             }))
             .on_action(cx.listener(|this, _: &StartRename, _, cx| {
                 this.start_rename_selected(cx);
@@ -91,60 +193,119 @@ impl Render for VitroApp {
                 this.create_new_folder(cx);
             }))
             .on_action(cx.listener(|this, _: &SelectNext, _, cx| {
-                if !this.search_focused && this.renaming_path.is_none() {
-                    this.select_offset(1, cx);
+                if !this.is_text_input_active() {
+                    this.select_horizontal(1, cx);
                 }
             }))
             .on_action(cx.listener(|this, _: &SelectPrev, _, cx| {
-                if !this.search_focused && this.renaming_path.is_none() {
-                    this.select_offset(-1, cx);
+                if !this.is_text_input_active() {
+                    this.select_horizontal(-1, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &SelectRowNext, _, cx| {
+                if !this.is_text_input_active() {
+                    this.select_row_offset(1, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &SelectRowPrev, _, cx| {
+                if !this.is_text_input_active() {
+                    this.select_row_offset(-1, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &SelectFirst, _, cx| {
+                if !this.is_text_input_active() {
+                    this.select_first(cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &SelectLast, _, cx| {
+                if !this.is_text_input_active() {
+                    this.select_last(cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &SelectAll, _, cx| {
+                if !this.is_text_input_active() {
+                    this.select_all(cx);
                 }
             }))
             .on_action(cx.listener(|this, _: &OpenSelected, _, cx| {
+                if this.settings_open || this.icon_picker_target.is_some() {
+                    return;
+                }
                 if this.renaming_path.is_some() {
                     this.commit_rename(cx);
                 } else if this.search_focused {
-                    this.run_hybrid_search(cx);
+                    if this.selected_entry().is_some() {
+                        this.open_selected(cx);
+                    } else {
+                        this.run_hybrid_search(cx);
+                    }
                 } else {
                     this.open_selected(cx);
                 }
             }))
             .on_action(cx.listener(|this, _: &ViewGrid, _, cx| {
-                this.view_mode = ViewMode::Grid;
-                cx.notify();
+                this.set_view_mode(ViewMode::Grid, cx);
             }))
             .on_action(cx.listener(|this, _: &ViewList, _, cx| {
-                this.view_mode = ViewMode::List;
-                cx.notify();
+                this.set_view_mode(ViewMode::List, cx);
             }))
             .on_action(cx.listener(|this, _: &ViewColumn, _, cx| {
-                this.view_mode = ViewMode::Column;
-                this.reload_active_directory(cx);
+                this.set_view_mode(ViewMode::Column, cx);
             }))
             .on_action(cx.listener(|this, _: &ViewGallery, _, cx| {
-                this.view_mode = ViewMode::Gallery;
-                cx.notify();
+                this.set_view_mode(ViewMode::Gallery, cx);
             }))
             .on_action(cx.listener(|this, _: &ViewSplit, _, cx| {
-                this.view_mode = ViewMode::Split;
-                cx.notify();
+                this.set_view_mode(ViewMode::Split, cx);
             }))
-            // Direct typing handler for Ask Vitro search pill & inline rename
+            // Direct typing handler: shortcut recorder, inline rename, search input + arrows, & Finder type-ahead
             .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
                 let key = ev.keystroke.key.as_str();
+
+                // 1. Live shortcut recording in Settings -> Shortcuts captures any key combination cleanly.
+                if this.recording_shortcut.is_some() {
+                    if key == "escape"
+                        && !ev.keystroke.modifiers.platform
+                        && !ev.keystroke.modifiers.control
+                        && !ev.keystroke.modifiers.alt
+                    {
+                        this.cancel_recording_shortcut(cx);
+                    } else {
+                        this.record_shortcut_keystroke(&ev.keystroke, cx);
+                    }
+                    return;
+                }
+
                 if key == "escape" {
+                    if this.icon_picker_target.is_some() {
+                        this.close_icon_picker(cx);
+                    }
+                    if this.settings_open {
+                        this.set_settings_open(false, cx);
+                    }
                     this.context_menu = None;
                     this.search_focused = false;
-                    this.renaming_path = None;
-                    this.rename_buffer.clear();
+                    this.cancel_rename(cx);
                     cx.notify();
+                    return;
+                }
+
+                if this.settings_open || this.icon_picker_target.is_some() {
                     return;
                 }
 
                 if this.renaming_path.is_some() {
                     match key {
                         "backspace" => {
-                            this.rename_buffer.pop();
+                            if ev.keystroke.modifiers.platform {
+                                this.rename_buffer.clear();
+                            } else {
+                                this.rename_buffer.pop();
+                            }
+                            cx.notify();
+                        }
+                        "space" => {
+                            this.rename_buffer.push(' ');
                             cx.notify();
                         }
                         "enter" => this.commit_rename(cx),
@@ -152,6 +313,7 @@ impl Render for VitroApp {
                             if !ev.keystroke.modifiers.platform
                                 && !ev.keystroke.modifiers.control
                                 && let Some(ch) = &ev.keystroke.key_char
+                                && !ch.chars().any(|c| c.is_control())
                             {
                                 this.rename_buffer.push_str(ch);
                                 cx.notify();
@@ -163,26 +325,56 @@ impl Render for VitroApp {
 
                 if this.search_focused {
                     match key {
+                        "down" => this.select_search_offset(1, cx),
+                        "up" => this.select_search_offset(-1, cx),
                         "backspace" => {
-                            this.search_query.pop();
+                            if ev.keystroke.modifiers.platform {
+                                this.search_query.clear();
+                            } else {
+                                this.search_query.pop();
+                            }
                             this.run_hybrid_search(cx);
                         }
-                        "enter" => this.run_hybrid_search(cx),
+                        "space" => {
+                            this.search_query.push(' ');
+                            this.run_hybrid_search(cx);
+                        }
+                        "enter" => {
+                            if this.selected_entry().is_some() {
+                                this.open_selected(cx);
+                            } else {
+                                this.run_hybrid_search(cx);
+                            }
+                        }
                         _ => {
                             if !ev.keystroke.modifiers.platform
                                 && !ev.keystroke.modifiers.control
                                 && let Some(ch) = &ev.keystroke.key_char
+                                && !ch.chars().any(|c| c.is_control())
                             {
                                 this.search_query.push_str(ch);
                                 this.run_hybrid_search(cx);
                             }
                         }
                     }
+                    return;
+                }
+
+                // Finder-style type-ahead quick jump while browsing files & folders.
+                if !ev.keystroke.modifiers.platform
+                    && !ev.keystroke.modifiers.control
+                    && !ev.keystroke.modifiers.alt
+                    && key != "space"
+                    && let Some(ch) = &ev.keystroke.key_char
+                    && !ch.is_empty()
+                    && !ch.chars().any(|c| c.is_control())
+                {
+                    this.handle_typeahead_char(ch, cx);
                 }
             }))
-            // Unified Header + Ask Vitro Search Pill
+            // Minimal Header + Search Bar
             .child(header::render_header(self, cx))
-            // Main Body: Sidebar + Virtualized Browser + Right Visual Canvas Inspector
+            // Main Body: Smoothly animated & resizable Sidebar + Virtualized Browser + Quick View
             .child(
                 div()
                     .flex()
@@ -191,46 +383,159 @@ impl Render for VitroApp {
                     .min_h_0()
                     .w_full()
                     .overflow_hidden()
-                    .when(!self.sidebar_collapsed, |el| {
-                        el.child(sidebar::render_sidebar(self, cx))
+                    .when(sidebar_t > 0.005, |el| {
+                        el.child(sidebar::render_sidebar(self, sidebar_w, sidebar_t, cx))
+                            .child(render_resize_handle(
+                                "sidebar-resize-handle",
+                                active_resize == Some(ActiveResize::Sidebar),
+                                sidebar_t,
+                                t,
+                                cx.listener(|this, ev: &gpui::MouseDownEvent, _, cx| {
+                                    if ev.click_count >= 2 {
+                                        this.reset_sidebar_width(cx);
+                                    } else {
+                                        this.start_resize(ActiveResize::Sidebar, cx);
+                                    }
+                                }),
+                            ))
                     })
                     .child(browser::render_browser_pane(self, cx))
-                    .when(show_inspector, |el| {
-                        el.child(inspector::render_inspector_pane(self, cx))
+                    .when(inspector_t > 0.005, |el| {
+                        el.child(render_resize_handle(
+                            "inspector-resize-handle",
+                            active_resize == Some(ActiveResize::Inspector),
+                            inspector_t,
+                            t,
+                            cx.listener(|this, ev: &gpui::MouseDownEvent, _, cx| {
+                                if ev.click_count >= 2 {
+                                    this.reset_inspector_width(cx);
+                                } else {
+                                    this.start_resize(ActiveResize::Inspector, cx);
+                                }
+                            }),
+                        ))
+                        .child(inspector::render_inspector_pane(
+                            self,
+                            inspector_w,
+                            inspector_t,
+                            cx,
+                        ))
                     }),
             )
-            // Bottom Live Status Bar
-            .child(status_bar::render_status_bar(self, cx))
-            // Native-styled floating Context Menu overlay
+            // Minimal Status Bar
+            .when(show_status_bar, |root| {
+                root.child(status_bar::render_status_bar(self, cx))
+            })
+            // Floating Context Menu + click-outside dismissal backdrop
             .when_some(ctx_menu, |root, menu| {
-                let x = f32::from(menu.position.x).clamp(16.0, 980.0);
-                let y = f32::from(menu.position.y).clamp(48.0, 520.0);
+                let selected_is_dir = self.selected_entry().is_some_and(|e| e.is_dir);
+                let selected_is_pinned = self
+                    .selected_entry()
+                    .is_some_and(|e| self.workspaces.is_pinned(&e.path));
+                let vw = f32::from(viewport.width);
+                let vh = f32::from(viewport.height);
+                let menu_w = 192.0f32;
+                // Exact compact menu height: 26px per item + 1px gap + 2 dividers + padding + safety margin
+                let item_count = if selected_is_dir { 11 } else { 9 };
+                let menu_h = (item_count as f32) * 27.0 + 30.0;
+                let click_x = f32::from(menu.position.x);
+                let click_y = f32::from(menu.position.y);
+                let x = if click_x + menu_w > vw - 10.0 {
+                    (click_x - menu_w).clamp(10.0, (vw - menu_w - 10.0).max(10.0))
+                } else {
+                    click_x.max(10.0)
+                };
+                // Flip upward when clicking near the bottom so the menu is never clipped
+                let flipped_up = click_y + menu_h > vh - 10.0;
+                let base_y = if flipped_up {
+                    (click_y - menu_h).clamp(10.0, (vh - menu_h - 10.0).max(10.0))
+                } else {
+                    click_y.max(10.0)
+                };
+                let slide_dir = if flipped_up { 6.0 } else { -6.0 };
+                let y = base_y + (1.0 - ctx_t) * slide_dir;
+
+                let trash_label = if self.selected_paths.len() > 1 {
+                    format!("Move {} Items to Trash", self.selected_paths.len())
+                } else {
+                    "Move to Trash".to_string()
+                };
+
                 root.child(
+                    div()
+                        .id("vitro-context-backdrop")
+                        .absolute()
+                        .inset_0()
+                        .occlude()
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _, _, cx| {
+                                this.close_context_menu(cx);
+                            }),
+                        )
+                        .on_mouse_down(
+                            MouseButton::Right,
+                            cx.listener(|this, _, _, cx| {
+                                this.close_context_menu(cx);
+                            }),
+                        ),
+                )
+                .child(
                     div()
                         .id("vitro-context-menu")
                         .absolute()
                         .left(px(x))
                         .top(px(y))
-                        .w(px(196.0))
-                        .p(px(5.0))
-                        .rounded(px(11.0))
+                        .w(px(menu_w))
+                        .max_h(px((vh - 20.0).max(120.0)))
+                        .overflow_y_scroll()
+                        .opacity(ctx_t)
+                        .occlude()
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| {
+                            cx.stop_propagation();
+                        })
+                        .on_mouse_down(MouseButton::Right, |_, _, cx| {
+                            cx.stop_propagation();
+                        })
+                        .p(px(4.0))
+                        .rounded(px(8.0))
                         .bg(t.card_bg)
                         .border_1()
                         .border_color(t.border_specular)
                         .shadow_lg()
                         .flex()
                         .flex_col()
-                        .gap(px(2.0))
+                        .gap(px(1.0))
                         .child(ctx_item("ctx-open", "Open", t, cx.listener(|this, _, _, cx| {
                             this.context_menu = None;
                             this.open_selected(cx);
                         })))
-                        .child(ctx_item("ctx-ql", "Quick Look (Space)", t, cx.listener(|this, _, _, cx| {
+                        .when(selected_is_dir, |menu_el| {
+                            let label = if selected_is_pinned {
+                                "Unpin from Sidebar"
+                            } else {
+                                "Pin to Sidebar"
+                            };
+                            menu_el
+                                .child(ctx_item("ctx-pin", label, t, cx.listener(|this, _, _, cx| {
+                                    this.context_menu = None;
+                                    this.toggle_pin_selected_folder(cx);
+                                })))
+                                .child(ctx_item(
+                                    "ctx-change-icon",
+                                    "Change Icon…",
+                                    t,
+                                    cx.listener(|this, _, _, cx| {
+                                        this.open_icon_picker_for_selected(cx);
+                                    }),
+                                ))
+                        })
+                        .child(ctx_item("ctx-ql", "Quick Look", t, cx.listener(|this, _, _, cx| {
                             this.context_menu = None;
                             this.quick_look_selected(cx);
                         })))
-                        .child(div().h(px(1.0)).my(px(2.0)).bg(t.border_subtle))
-                        .child(ctx_item("ctx-copy", "Copy (Cmd+C)", t, cx.listener(|this, _, _, cx| {
+                        .child(div().h(px(1.0)).my(px(3.0)).bg(t.border_subtle))
+                        .child(ctx_item("ctx-copy", "Copy", t, cx.listener(|this, _, _, cx| {
                             this.context_menu = None;
                             this.copy_selected_files(cx);
                         })))
@@ -238,14 +543,14 @@ impl Render for VitroApp {
                             this.context_menu = None;
                             this.copy_selected_path(cx);
                         })))
-                        .child(ctx_item("ctx-dup", "Duplicate (Cmd+D)", t, cx.listener(|this, _, _, cx| {
+                        .child(ctx_item("ctx-dup", "Duplicate", t, cx.listener(|this, _, _, cx| {
                             this.context_menu = None;
                             this.duplicate_selected(cx);
                         })))
                         .child(ctx_item("ctx-rename", "Rename", t, cx.listener(|this, _, _, cx| {
                             this.start_rename_selected(cx);
                         })))
-                        .child(ctx_item("ctx-zip", "Compress to ZIP", t, cx.listener(|this, _, _, cx| {
+                        .child(ctx_item("ctx-zip", "Compress", t, cx.listener(|this, _, _, cx| {
                             this.context_menu = None;
                             this.compress_selected(cx);
                         })))
@@ -254,13 +559,18 @@ impl Render for VitroApp {
                             this.reveal_selected_in_finder();
                             cx.notify();
                         })))
-                        .child(div().h(px(1.0)).my(px(2.0)).bg(t.border_subtle))
+                        .child(div().h(px(1.0)).my(px(3.0)).bg(t.border_subtle))
                         .child(
                             div()
                                 .id("ctx-trash")
-                                .px(px(10.0))
-                                .py(px(5.0))
-                                .rounded(px(7.0))
+                                .flex()
+                                .items_center()
+                                .flex_shrink_0()
+                                .w_full()
+                                .h(px(26.0))
+                                .px(px(9.0))
+                                .rounded(px(5.0))
+                                .hover(move |s| s.bg(t.pill_hover_bg))
                                 .text_xs()
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(t.danger)
@@ -269,11 +579,61 @@ impl Render for VitroApp {
                                     this.context_menu = None;
                                     this.trash_selected(cx);
                                 }))
-                                .child("Move to Trash (Cmd+⌫)"),
+                                .child(trash_label),
                         ),
                 )
             })
+            // Centered Settings Modal overlay (smooth open & close animation)
+            .when(settings_t > 0.005, |root| {
+                root.child(settings_modal::render_settings_modal(self, settings_t, cx))
+            })
+            // Centered Folder Icon Picker Modal overlay (smooth open & close animation)
+            .when(icon_picker_t > 0.005, |root| {
+                if let Some(folder) = icon_picker_folder {
+                    root.child(icon_picker_modal::render_icon_picker_modal(
+                        self,
+                        folder,
+                        icon_picker_t,
+                        cx,
+                    ))
+                } else {
+                    root
+                }
+            })
     }
+}
+
+fn render_resize_handle(
+    id: &'static str,
+    dragging: bool,
+    open_progress: f32,
+    t: crate::theme::VitroTheme,
+    on_down: impl Fn(&gpui::MouseDownEvent, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    div()
+        .id(id)
+        .flex()
+        .flex_shrink_0()
+        .items_center()
+        .justify_center()
+        .w(px((5.0 * open_progress).max(0.0)))
+        .h_full()
+        .overflow_hidden()
+        .opacity(open_progress.clamp(0.0, 1.0))
+        .bg(t.content_bg)
+        .cursor_col_resize()
+        .hover(move |s| s.bg(t.accent_soft))
+        .on_mouse_down(MouseButton::Left, on_down)
+        .child(
+            div()
+                .w(px(if dragging { 2.0 } else { 1.0 }))
+                .h_full()
+                .bg(if dragging {
+                    t.border_selected
+                } else {
+                    t.border_subtle
+                }),
+        )
 }
 
 fn ctx_item(
@@ -284,9 +644,14 @@ fn ctx_item(
 ) -> impl IntoElement {
     div()
         .id(id)
-        .px(px(10.0))
-        .py(px(5.0))
-        .rounded(px(7.0))
+        .flex()
+        .items_center()
+        .flex_shrink_0()
+        .w_full()
+        .h(px(26.0))
+        .px(px(9.0))
+        .rounded(px(5.0))
+        .hover(move |s| s.bg(t.pill_hover_bg))
         .text_xs()
         .text_color(t.text_primary)
         .cursor_pointer()
@@ -294,108 +659,24 @@ fn ctx_item(
         .child(label)
 }
 
-fn register_keybindings(cx: &mut App) {
-    cx.bind_keys([
-        KeyBinding::new("cmd-q", QuitApp, None),
-        KeyBinding::new("cmd-t", NewTab, None),
-        KeyBinding::new("cmd-w", CloseTab, None),
-        KeyBinding::new("cmd-[", NavigateBack, None),
-        KeyBinding::new("cmd-]", NavigateForward, None),
-        KeyBinding::new("cmd-up", NavigateParent, None),
-        KeyBinding::new("cmd-f", FocusSearch, None),
-        KeyBinding::new("cmd-alt-s", ToggleSidebar, None),
-        KeyBinding::new("cmd-shift-.", ToggleHiddenFiles, None),
-        KeyBinding::new("space", QuickLookSelected, None),
-        KeyBinding::new("cmd-c", CopySelected, None),
-        KeyBinding::new("cmd-v", PasteClipboard, None),
-        KeyBinding::new("cmd-d", DuplicateSelected, None),
-        KeyBinding::new("f2", StartRename, None),
-        KeyBinding::new("cmd-backspace", TrashSelected, None),
-        KeyBinding::new("cmd-shift-n", NewFolder, None),
-        KeyBinding::new("down", SelectNext, None),
-        KeyBinding::new("right", SelectNext, None),
-        KeyBinding::new("up", SelectPrev, None),
-        KeyBinding::new("left", SelectPrev, None),
-        KeyBinding::new("enter", OpenSelected, None),
-        KeyBinding::new("cmd-1", ViewGrid, None),
-        KeyBinding::new("cmd-2", ViewList, None),
-        KeyBinding::new("cmd-3", ViewColumn, None),
-        KeyBinding::new("cmd-4", ViewGallery, None),
-        KeyBinding::new("cmd-5", ViewSplit, None),
-    ]);
-}
-
-fn register_menus(cx: &mut App) {
-    cx.set_menus(vec![
-        Menu {
-            name: "Vitro".into(),
-            items: vec![
-                MenuItem::action("Quit Vitro", QuitApp),
-            ],
-            disabled: false,
-        },
-        Menu {
-            name: "File".into(),
-            items: vec![
-                MenuItem::action("New Tab", NewTab),
-                MenuItem::action("Close Tab", CloseTab),
-                MenuItem::Separator,
-                MenuItem::action("New Folder", NewFolder),
-                MenuItem::action("Duplicate", DuplicateSelected),
-                MenuItem::action("Rename", StartRename),
-                MenuItem::Separator,
-                MenuItem::action("Quick Look", QuickLookSelected),
-                MenuItem::action("Move to Trash", TrashSelected),
-            ],
-            disabled: false,
-        },
-        Menu {
-            name: "Edit".into(),
-            items: vec![
-                MenuItem::action("Copy", CopySelected),
-                MenuItem::action("Paste", PasteClipboard),
-                MenuItem::Separator,
-                MenuItem::action("Ask Vitro…", FocusSearch),
-            ],
-            disabled: false,
-        },
-        Menu {
-            name: "View".into(),
-            items: vec![
-                MenuItem::action("Grid View", ViewGrid),
-                MenuItem::action("List View", ViewList),
-                MenuItem::action("Column View", ViewColumn),
-                MenuItem::action("Gallery View", ViewGallery),
-                MenuItem::action("Split Panel View", ViewSplit),
-                MenuItem::Separator,
-                MenuItem::action("Toggle Sidebar", ToggleSidebar),
-                MenuItem::action("Toggle Filter Bar", ToggleFilters),
-                MenuItem::action("Toggle Hidden Files", ToggleHiddenFiles),
-                MenuItem::action("Toggle Light / Dark", ToggleAppearance),
-            ],
-            disabled: false,
-        },
-    ]);
-}
-
 fn main() {
-    // Support `--self-test` (idle check) and `--profile-active` (live 3D + preview workload check).
     let self_test = std::env::args().any(|a| a == "--self-test");
     let profile_active = std::env::args().any(|a| a == "--profile-active");
 
     application().run(move |cx: &mut App| {
-        register_keybindings(cx);
-        register_menus(cx);
+        vitro_macos::apply_bundle_app_icon();
+        let initial_settings = SettingsStore::load_default();
+        keymap::apply_keybindings(&initial_settings.settings, cx);
 
-        let bounds = Bounds::centered(None, size(px(1280.0), px(800.0)), cx);
+        let bounds = Bounds::centered(None, size(px(1200.0), px(760.0)), cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: Some(TitlebarOptions {
                 title: Some("Vitro".into()),
                 appears_transparent: true,
-                traffic_light_position: Some(point(px(16.0), px(15.0))),
+                traffic_light_position: Some(point(px(14.0), px(14.0))),
             }),
-            window_background: WindowBackgroundAppearance::Transparent,
+            window_background: WindowBackgroundAppearance::Opaque,
             focus: true,
             show: true,
             ..Default::default()

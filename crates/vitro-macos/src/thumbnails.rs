@@ -1,12 +1,13 @@
 use anyhow::Result;
 use block2::RcBlock;
 use objc2::AnyThread;
+use objc2_app_kit::{NSImage, NSWorkspace};
 use objc2_core_foundation::{CGFloat, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{
     CGBitmapContextCreate, CGColorSpace, CGContext, CGImage, CGImageAlphaInfo,
     CGImageByteOrderInfo,
 };
-use objc2_foundation::{NSError, NSString, NSURL};
+use objc2_foundation::{NSError, NSPoint, NSRect, NSSize, NSString, NSURL};
 use objc2_quick_look_thumbnailing::{
     QLThumbnailGenerationRequest, QLThumbnailGenerationRequestRepresentationTypes,
     QLThumbnailGenerator, QLThumbnailRepresentation,
@@ -29,6 +30,76 @@ impl ThumbnailBitmap {
     pub fn byte_len(&self) -> usize {
         self.bgra.len()
     }
+}
+
+/// Convert a macOS `CGImage` into a premultiplied BGRA8 buffer aspect-fitted inside `target_size × target_size`.
+pub(crate) fn cgimage_to_bgra_sized(image: &CGImage, target_size: u32) -> Option<ThumbnailBitmap> {
+    let dim = target_size.clamp(16, 256) as usize;
+    let src_w = CGImage::width(Some(image)).max(1) as f64;
+    let src_h = CGImage::height(Some(image)).max(1) as f64;
+    let scale = (dim as f64 / src_w).min(dim as f64 / src_h);
+    let draw_w = (src_w * scale).max(1.0);
+    let draw_h = (src_h * scale).max(1.0);
+    let draw_x = ((dim as f64) - draw_w) * 0.5;
+    let draw_y = ((dim as f64) - draw_h) * 0.5;
+
+    let bytes_per_row = dim.checked_mul(4)?;
+    let mut bgra = vec![0u8; bytes_per_row.checked_mul(dim)?];
+    let color_space = CGColorSpace::new_device_rgb()?;
+
+    let bitmap_info =
+        CGImageByteOrderInfo::Order32Little.0 | CGImageAlphaInfo::PremultipliedFirst.0;
+
+    let ctx = unsafe {
+        CGBitmapContextCreate(
+            bgra.as_mut_ptr() as *mut c_void,
+            dim,
+            dim,
+            8,
+            bytes_per_row,
+            Some(&color_space),
+            bitmap_info,
+        )
+    }?;
+
+    let rect = CGRect::new(
+        CGPoint::new(draw_x as CGFloat, draw_y as CGFloat),
+        CGSize::new(draw_w as CGFloat, draw_h as CGFloat),
+    );
+    CGContext::draw_image(Some(&ctx), rect, Some(image));
+
+    Some(ThumbnailBitmap {
+        width: dim as u32,
+        height: dim as u32,
+        bgra,
+    })
+}
+
+/// Decode a custom user image file (`.png`, `.jpg`, `.heic`, `.webp`, `.gif`, `.tiff`, `.icns`, `.pdf`)
+/// via native AppKit `NSImage` into an aspect-fit `pixel_size × pixel_size` BGRA8 bitmap.
+pub fn load_custom_icon_bitmap(path: &Path, pixel_size: u32) -> Option<ThumbnailBitmap> {
+    let dim = pixel_size.clamp(16, 256);
+    let ns_path = NSString::from_str(&path.to_string_lossy());
+    let ns_image = NSImage::initWithContentsOfFile(NSImage::alloc(), &ns_path)?;
+    let pt_size = NSSize::new(dim as f64, dim as f64);
+    let mut proposed = NSRect::new(NSPoint::new(0.0, 0.0), pt_size);
+    let cg_img =
+        unsafe { ns_image.CGImageForProposedRect_context_hints(&mut proposed, None, None) }?;
+    cgimage_to_bgra_sized(&cg_img, dim)
+}
+
+/// Fetch the native macOS Finder icon for `path` via `NSWorkspace::iconForFile` and rasterize it
+/// to a compact premultiplied BGRA8 bitmap (`pixel_size × pixel_size`).
+pub fn native_file_icon_for_path(path: &Path, pixel_size: u32) -> Option<ThumbnailBitmap> {
+    let dim = pixel_size.clamp(16, 256);
+    let ns_path = NSString::from_str(&path.to_string_lossy());
+    let ws = NSWorkspace::sharedWorkspace();
+    let ns_image = ws.iconForFile(&ns_path);
+    let pt_size = NSSize::new(dim as f64, dim as f64);
+    ns_image.setSize(pt_size);
+    let mut proposed = NSRect::new(NSPoint::new(0.0, 0.0), pt_size);
+    let cg_img = unsafe { ns_image.CGImageForProposedRect_context_hints(&mut proposed, None, None) }?;
+    cgimage_to_bgra_sized(&cg_img, dim)
 }
 
 /// Convert a macOS `CGImage` into a premultiplied BGRA8 byte buffer without intermediate PNG encode.
@@ -165,5 +236,17 @@ mod tests {
         let bmp = res.expect("QLThumbnailGenerator should produce a bitmap");
         assert!(bmp.width > 0 && bmp.height > 0);
         assert_eq!(bmp.bgra.len(), (bmp.width as usize) * (bmp.height as usize) * 4);
+    }
+
+    #[test]
+    fn loads_native_macos_finder_file_icon() {
+        let dir = TempDir::new().expect("temp dir");
+        let py_file = dir.path().join("script.py");
+        fs::write(&py_file, "print('hello')\n").expect("write py");
+
+        let icon = native_file_icon_for_path(&py_file, 64).expect("Finder icon for .py");
+        assert_eq!(icon.width, 64);
+        assert_eq!(icon.height, 64);
+        assert!(icon.bgra.iter().any(|&b| b > 0), "icon bitmap must be non-empty");
     }
 }

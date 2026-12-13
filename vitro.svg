@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" fill="none">
+  <title>Vitro App Icon</title>
+
+  
+  <g id="background-tile">
+    <rect x="100" y="100" width="824" height="824" rx="185" fill="#0A0A0A" />
+    
+    <rect x="101" y="101" width="822" height="822" rx="184" stroke="#FFFFFF" stroke-opacity="0.2" stroke-width="2" />
+  </g>
+
+  
+  <g id="foreground-symbol">
+    
+    <path d="M 248 332
+         Q 248 264 316 264
+         L 420 264
+         C 448 264 460 316 488 316
+         L 708 316
+         Q 776 316 776 384
+         L 776 692
+         Q 776 760 708 760
+         L 316 760
+         Q 248 760 248 692
+         Z" fill="#FFFFFF" />
+
+    
+    <rect x="428" y="316" width="28" height="444" fill="#0A0A0A" />
+
+    
+    <rect x="294" y="408" width="88" height="28" rx="14" fill="#0A0A0A" />
+    <rect x="294" y="468" width="64" height="28" rx="14" fill="#0A0A0A" />
+    <rect x="294" y="528" width="76" height="28" rx="14" fill="#0A0A0A" />
+
+    
+    <line x1="548" y1="594" x2="664" y2="478" stroke="#0A0A0A" stroke-width="30" stroke-linecap="round" />
+    <line x1="612" y1="610" x2="684" y2="538" stroke="#0A0A0A" stroke-width="22" stroke-linecap="round" />
+  </g>
+</svg>

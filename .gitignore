@@ -1,6 +1,53 @@
-/target/
-/Vitro.app/
-*.DS_Store
-*.swp
-*.log
+# Rust & Cargo build outputs
+target/
+debug/
+**/*.rs.bk
+rustc-ice-*.txt
+*.profraw
+*.profdata
+llvm-cov-report/
+.cargo-deny/
+rust-project.json
+
+# macOS bundles, archives & installers
+build/
+dist/
+out/
+*.app
+*.dmg
+*.pkg
+*.xcarchive
+*.dSYM
+*.dSYM.zip
+*.o
+*.a
+*.dylib
+
+# IDE, editor & agent state
+.idea/
+.vscode/
+.antigravity/
 .superpowers/
+.swiftpm/
+xcuserdata/
+*.xcuserstate
+*.swp
+
+# OS clutter, logs & scratch files
+.DS_Store
+*.DS_Store
+.AppleDouble
+._*
+Thumbs.db
+*.log
+*.tmp
+
+# Secrets & signing credentials
+.env
+.env.*
+!.env.example
+*.p8
+*.p12
+*.cer
+*.mobileprovision
+*.provisionprofile
